@@ -12,6 +12,7 @@ const DOT_TONE_CLASSES: Record<SemanticTone, string> = {
   warning: "bg-warning ring-4 ring-[#F8F0DF]",
   info: "bg-info ring-4 ring-[#E9EFF6]",
   success: "bg-success ring-4 ring-[#E6F2EB]",
+  olive: "bg-[#68785B] ring-4 ring-[#EFF2EC]",
   neutral: "bg-sage ring-4 ring-surface-secondary",
 };
 

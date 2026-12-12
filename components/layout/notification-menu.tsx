@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell } from "lucide-react";
+import { useCitizen } from "@/hooks/use-citizen";
 import { useOperations } from "@/hooks/use-operations";
-import { formatShortTimestamp } from "@/lib/operations/lifecycle";
+import { buildWorkspaceNotifications } from "@/lib/notifications/workspace-notifications";
+import { useRealtime } from "@/providers/realtime-provider";
 import type { UserRole } from "@/types";
 
 interface NotificationMenuProps {
@@ -14,20 +16,37 @@ interface NotificationMenuProps {
 export function NotificationMenu({ workspaceRole }: NotificationMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { incidents, isDemoData } = useOperations();
+  const { incidents, isDemoData: isOfficerDemo } = useOperations();
+  const {
+    alerts: citizenAlerts,
+    reports: citizenReports,
+    isDemoData: isCitizenDemo,
+  } = useCitizen();
+  const realtime = useRealtime();
 
-  const officerNotifications = useMemo(() => {
-    if (workspaceRole !== "OFFICER") return [];
-    return incidents
-      .filter(
-        (inc) =>
-          inc.operationalStatus !== "RESOLVED" &&
-          (inc.verificationStatus === "PENDING_REVIEW" ||
-            inc.verificationStatus === "UNDER_REVIEW" ||
-            !inc.assignedResponderId),
-      )
-      .slice(0, 4);
-  }, [incidents, workspaceRole]);
+  const items = useMemo(
+    () =>
+      buildWorkspaceNotifications({
+        workspaceRole,
+        incidents,
+        citizenAlerts,
+        citizenReports,
+        aiPlanEvents: realtime.aiPlanEvents,
+        routeObstructions: realtime.routeObstructions,
+        geofenceTransitions: realtime.geofenceTransitions,
+        lastAssignmentSignalAt: realtime.lastAssignmentSignalAt,
+      }),
+    [
+      workspaceRole,
+      incidents,
+      citizenAlerts,
+      citizenReports,
+      realtime.aiPlanEvents,
+      realtime.routeObstructions,
+      realtime.geofenceTransitions,
+      realtime.lastAssignmentSignalAt,
+    ],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -55,8 +74,14 @@ export function NotificationMenu({ workspaceRole }: NotificationMenuProps) {
     };
   }, [open]);
 
-  const showDot =
-    workspaceRole === "OFFICER" ? officerNotifications.length > 0 : false;
+  const isDemo =
+    workspaceRole === "CITIZEN"
+      ? isCitizenDemo
+      : workspaceRole === "OFFICER"
+        ? isOfficerDemo
+        : false;
+
+  const badgeCount = items.length;
 
   return (
     <div ref={containerRef} className="relative">
@@ -64,11 +89,15 @@ export function NotificationMenu({ workspaceRole }: NotificationMenuProps) {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label="Notifications"
+        aria-label={
+          badgeCount > 0
+            ? `Notifications (${badgeCount} active items)`
+            : "Notifications"
+        }
         className="gs-floating relative flex h-9 w-9 items-center justify-center rounded-xl text-text-secondary hover:text-foreground"
       >
         <Bell className="h-4 w-4" />
-        {showDot && (
+        {badgeCount > 0 && (
           <span
             className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-warning"
             aria-hidden="true"
@@ -80,56 +109,58 @@ export function NotificationMenu({ workspaceRole }: NotificationMenuProps) {
         <div
           role="region"
           aria-label="Recent notifications"
-          className="gs-floating absolute right-0 mt-2 w-76 rounded-2xl p-3.5 z-50"
+          className="gs-floating absolute right-0 mt-2 w-80 max-w-[calc(100vw-24px)] rounded-2xl p-3.5 z-50"
         >
           <div className="flex items-center justify-between border-b border-border-subtle pb-2">
             <span className="text-[13px] font-semibold text-foreground">
-              Notifications
+              Notifications ({badgeCount})
             </span>
             <span className="text-[11px] text-text-muted">
-              {isDemoData ? "Demo queue" : "Queue feed"}
+              {isDemo
+                ? "Demo session"
+                : realtime.socketState === "connected"
+                  ? "Live stream"
+                  : "Session queue"}
             </span>
           </div>
 
-          {workspaceRole === "OFFICER" ? (
-            officerNotifications.length === 0 ? (
-              <p className="mt-2.5 rounded-xl bg-surface-secondary/70 p-3 text-[12px] text-text-secondary">
-                No unverified or unassigned active incidents right now.
-              </p>
-            ) : (
-              <ul className="mt-2.5 space-y-2 text-[12px]">
-                {officerNotifications.map((inc) => (
-                  <li key={inc.id}>
-                    <Link
-                      href={`/officer/incidents/${inc.id}`}
-                      onClick={() => setOpen(false)}
-                      className="block rounded-xl bg-surface-secondary/70 border border-border-subtle p-2.5 hover:bg-surface-secondary transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-mono font-medium text-primary">
-                          {inc.code}
-                        </p>
-                        <span className="font-mono text-[10px] text-text-muted gs-tabular">
-                          {formatShortTimestamp(inc.reportedAtIso)}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 font-medium text-foreground truncate">
-                        {inc.generalLocation}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-text-secondary">
-                        {inc.verificationStatus.replaceAll("_", " ")} ·{" "}
-                        {inc.operationalStatus.replaceAll("_", " ")}
-                      </p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )
-          ) : (
+          {items.length === 0 ? (
             <p className="mt-2.5 rounded-xl bg-surface-secondary/70 p-3 text-[12px] text-text-secondary">
-              Notifications for this workspace will connect in a later milestone.
+              No active notifications for this workspace right now.
             </p>
+          ) : (
+            <ul className="mt-2.5 space-y-2 text-[12px] max-h-72 overflow-y-auto pr-0.5">
+              {items.map((item) => (
+                <li key={item.id}>
+                  <Link
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className="block rounded-xl bg-surface-secondary/70 border border-border-subtle p-2.5 hover:bg-surface-secondary transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-medium text-primary">
+                        {item.tag}
+                      </span>
+                      <span className="font-mono text-[10px] text-text-muted gs-tabular">
+                        {item.timeLabel}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-medium text-foreground truncate">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-text-secondary truncate">
+                      {item.detail}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           )}
+
+          <p className="mt-2.5 border-t border-border-subtle pt-2 text-[10px] text-text-muted">
+            Session feed derived from live alerts, incidents, and Socket.IO
+            events. Account-wide read/unread sync awaits backend support.
+          </p>
         </div>
       )}
     </div>

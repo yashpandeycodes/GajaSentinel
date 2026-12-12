@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Info, ShieldAlert } from "lucide-react";
+import { AlertCircle, Info, Loader2, ShieldAlert } from "lucide-react";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useCitizen } from "@/hooks/use-citizen";
 import { useLocale } from "@/hooks/use-locale";
@@ -11,7 +11,7 @@ import { SafetyAlertCard } from "./safety-alert-card";
 import { SafetyGuidelinesPanel } from "./safety-guidelines-panel";
 
 export function SafetyAlertsView() {
-  const { alerts, isDemoData } = useCitizen();
+  const { alerts, loading, error, isDemoData, refreshData } = useCitizen();
   const { locale } = useLocale();
   const messages = getCitizenMessages(locale);
 
@@ -65,7 +65,41 @@ export function SafetyAlertsView() {
           {messages.alerts.activeSectionTitle}
         </h2>
 
-        {activeAlerts.length === 0 ? (
+        {loading ? (
+          <SurfaceCard elevation="soft" padding="md">
+            <div className="flex items-center gap-2.5 text-[13px] text-text-secondary">
+              <Loader2
+                className="h-4 w-4 animate-spin text-primary shrink-0"
+                aria-hidden="true"
+              />
+              <span>{messages.alerts.loadingAlertsText}</span>
+            </div>
+          </SurfaceCard>
+        ) : error ? (
+          <SurfaceCard elevation="soft" padding="md" className="space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle
+                className="h-4 w-4 text-warning shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="text-[13px] font-semibold text-foreground">
+                  {messages.alerts.errorAlertsTitle}
+                </p>
+                <p className="mt-0.5 text-[12px] text-text-secondary">
+                  {error.message}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refreshData()}
+              className="gs-btn-secondary rounded-xl px-3 py-1.5 text-[12px] font-medium"
+            >
+              {messages.myReports.retryButton}
+            </button>
+          </SurfaceCard>
+        ) : activeAlerts.length === 0 ? (
           <SurfaceCard elevation="soft" padding="md">
             <p className="text-[13px] text-text-secondary">
               {messages.alerts.noActiveAlerts}
@@ -83,6 +117,7 @@ export function SafetyAlertsView() {
                   localityLabel={messages.alerts.localityLabel}
                   publishedLabel={messages.alerts.publishedLabel}
                   guidanceHeading={messages.alerts.guidanceHeading}
+                  sampleTagLabel={messages.alerts.sampleAlertLabel}
                   expanded={isExpanded}
                   actionLabel={
                     isExpanded
@@ -120,6 +155,7 @@ export function SafetyAlertsView() {
                   localityLabel={messages.alerts.localityLabel}
                   publishedLabel={messages.alerts.publishedLabel}
                   guidanceHeading={messages.alerts.guidanceHeading}
+                  sampleTagLabel={messages.alerts.sampleAlertLabel}
                   expanded={isExpanded}
                   actionLabel={
                     isExpanded

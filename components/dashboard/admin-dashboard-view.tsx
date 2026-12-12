@@ -118,9 +118,19 @@ export function AdminDashboardView() {
             PostGIS WGS84 geofences, village buffers, and Socket.IO room
             isolation active ({realtime.socketState}).
           </p>
-          <span className="inline-block text-[12px] text-text-muted">
-            Realtime server: {realtimeHealthy ? "Connected (port 4000)" : "Standby"}
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="inline-block text-[12px] text-text-muted">
+              Realtime server:{" "}
+              {realtimeHealthy ? "Connected (port 4000)" : "Standby"}
+            </span>
+            <Link
+              href="/admin/areas"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary hover:text-primary-hover"
+            >
+              <span>Open operational areas</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </SurfaceCard>
 
         <SurfaceCard elevation="raised" padding="md" className="space-y-3">

@@ -15,6 +15,7 @@ import { useLocale } from "@/hooks/use-locale";
 import { getCitizenMessages } from "@/lib/i18n/citizen-messages";
 import type { UserRole } from "@/types";
 import { AccountMenu } from "./account-menu";
+import { NotificationMenu } from "./notification-menu";
 
 interface FieldShellProps {
   role: Extract<UserRole, "CITIZEN" | "RESPONDER">;
@@ -136,6 +137,7 @@ export function FieldShell({ role, children }: FieldShellProps) {
               </div>
             )}
 
+            <NotificationMenu workspaceRole={role} />
             <AccountMenu workspaceRole={role} />
           </div>
         </div>

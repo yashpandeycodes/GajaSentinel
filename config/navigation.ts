@@ -5,8 +5,8 @@ const SHARED_PROFILE_ITEM: NavItem = {
   label: "Profile",
   href: "/profile",
   icon: "user",
-  availability: "planned",
-  description: "Account profile and preferences (upcoming milestone)",
+  availability: "available",
+  description: "Account details, language, and device preferences",
 };
 
 const CITIZEN_NAVIGATION: RoleNavigationConfig = {
@@ -190,8 +190,8 @@ const ADMIN_NAVIGATION: RoleNavigationConfig = {
           label: "Operational Areas",
           href: "/admin/areas",
           icon: "trees",
-          availability: "planned",
-          description: "Forest divisions, corridors, and boundary zones (upcoming)",
+          availability: "available",
+          description: "Forest divisions, geofences, villages, and unit coverage",
         },
         {
           id: "admin-settings",

@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
+  ArrowUpRight,
   Compass,
   Layers,
   LocateFixed,
@@ -18,6 +20,8 @@ interface GeospatialMapPlaceholderProps {
   zones: readonly MapZonePlaceholder[];
   responders?: readonly MapResponderMarker[];
   subtitle?: string;
+  liveMapHref?: string;
+  resolveIncidentHref?: (zoneId: string) => string | null;
 }
 
 type LayerOverlayMode = "all" | "incidents" | "responders";
@@ -28,7 +32,7 @@ const RISK_STYLE: Record<
     pinBg: string;
     haloBg: string;
     label: string;
-    tone: "critical" | "warning" | "info";
+    tone: "critical" | "warning" | "olive";
   }
 > = {
   critical: {
@@ -44,10 +48,10 @@ const RISK_STYLE: Record<
     tone: "warning",
   },
   monitored: {
-    pinBg: "bg-info text-white border-[#34557E]",
-    haloBg: "bg-info/10 border-info/30",
+    pinBg: "bg-[#68785B] text-white border-[#526146]",
+    haloBg: "bg-[#68785B]/12 border-[#68785B]/35",
     label: "Monitored Sector",
-    tone: "info",
+    tone: "olive",
   },
 };
 
@@ -55,6 +59,8 @@ export function GeospatialMapPlaceholder({
   zones,
   responders = [],
   subtitle = "Schematic cartographic preview · GIS engine offline",
+  liveMapHref,
+  resolveIncidentHref,
 }: GeospatialMapPlaceholderProps) {
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     zones[1]?.id ?? zones[0]?.id ?? "",
@@ -77,34 +83,45 @@ export function GeospatialMapPlaceholder({
         title="Geospatial Operations Map"
         subtitle={subtitle}
         action={
-          <div
-            role="group"
-            aria-label="Schematic layer visibility"
-            className="gs-surface-recessed inline-flex items-center gap-1 rounded-xl p-1"
-          >
-            {(
-              [
-                { id: "all", label: "All Layers" },
-                { id: "incidents", label: "Incidents" },
-                { id: "responders", label: "Responders" },
-              ] as const
-            ).map((option) => {
-              const active = layerMode === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => setLayerMode(option.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition-all ${
-                    active
-                      ? "bg-surface text-foreground shadow-floating"
-                      : "text-text-secondary hover:text-foreground"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Schematic layer visibility"
+              className="gs-surface-recessed inline-flex items-center gap-1 rounded-xl p-1"
+            >
+              {(
+                [
+                  { id: "all", label: "All Layers" },
+                  { id: "incidents", label: "Incidents" },
+                  { id: "responders", label: "Responders" },
+                ] as const
+              ).map((option) => {
+                const active = layerMode === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setLayerMode(option.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition-all ${
+                      active
+                        ? "bg-surface text-foreground shadow-floating"
+                        : "text-text-secondary hover:text-foreground"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            {liveMapHref && (
+              <Link
+                href={liveMapHref}
+                className="gs-btn-secondary inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+              >
+                Live Map
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
           </div>
         }
       />
@@ -394,6 +411,10 @@ export function GeospatialMapPlaceholder({
             Elevated watch
           </span>
           <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#68785B]" />
+            Monitored
+          </span>
+          <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-primary" />
             Responder unit
           </span>
@@ -440,6 +461,15 @@ export function GeospatialMapPlaceholder({
                   {selectedZone.settlementsNearby}
                 </strong>
               </span>
+            )}
+            {resolveIncidentHref?.(selectedZone.id) && (
+              <Link
+                href={resolveIncidentHref(selectedZone.id) ?? "#"}
+                className="inline-flex items-center gap-1 font-medium text-primary hover:text-primary-hover"
+              >
+                Open incident
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             )}
           </div>
         </div>

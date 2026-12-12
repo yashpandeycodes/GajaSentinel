@@ -187,7 +187,7 @@ export function SightingReportForm() {
                   }}
                   disabled={item.id > step}
                   aria-current={isCurrent ? "step" : undefined}
-                  className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  className={`h-full w-full rounded-xl border px-2.5 sm:px-3 py-2 text-left transition-colors ${
                     isCurrent
                       ? "bg-primary-soft border-[#B7D0BC] text-primary"
                       : isCompleted
@@ -198,7 +198,7 @@ export function SightingReportForm() {
                   <div className="text-[11px] font-medium opacity-80">
                     {messages.reportForm.stepPrefix} {item.id}
                   </div>
-                  <div className="mt-0.5 text-[12px] sm:text-[13px] font-semibold truncate">
+                  <div className="mt-0.5 text-[11.5px] sm:text-[13px] font-semibold leading-snug">
                     {item.label}
                   </div>
                 </button>
