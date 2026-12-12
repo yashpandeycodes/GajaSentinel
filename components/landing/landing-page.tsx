@@ -1,18 +1,92 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Compass,
+  FileCheck2,
   MapPin,
+  Menu,
   Radio,
   ShieldCheck,
   Sparkles,
   Trees,
   Users,
+  X,
 } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
+
+const HERO_SCENARIOS = [
+  {
+    id: "similipal",
+    label: "Similipal Buffer",
+    badge: "Sal Forest Buffer · Dawn Patrol",
+    corridorTitle: "Northern Range Corridor",
+    incidentCode: "INC-001 · OFFICER_VERIFIED",
+    severity: "CRITICAL",
+    severityClass: "bg-danger/10 text-danger",
+    summary:
+      "7-elephant herd confirmed near Salbari paddy boundary. Khadkai timber bridge obstructed; perimeter road clear.",
+    settlementLabel: "Nearest Settlement",
+    settlementValue: "Salbari · 1.59 km",
+    unitLabel: "Proposed Unit",
+    unitValue: "Gaja-Alpha-1 · 14m",
+    tradeoffNote:
+      "Option A routes via CLEAR perimeter road (14m) and preserves Gaja-Bravo-2 in reserve.",
+  },
+  {
+    id: "satkosia",
+    label: "Satkosia Gorge",
+    badge: "Mahanadi Riverine · Monsoon Watch",
+    corridorTitle: "East Range Firebreak",
+    incidentCode: "INC-008 · ROUTE_OBSTRUCTED",
+    severity: "HIGH",
+    severityClass: "bg-warning/15 text-warning",
+    summary:
+      "Bull elephant moving toward Kendua corridor. River track flooded; Commander proposes 4x4 firebreak detour.",
+    settlementLabel: "Exposed Village",
+    settlementValue: "Kendua · 3.63 km",
+    unitLabel: "Rerouted Unit",
+    unitValue: "Gaja-Bravo-2 · 18m",
+    tradeoffNote:
+      "Option B deploys 4x4 drone recon while issuing a precautionary dusk advisory to 620 residents.",
+  },
+] as const;
+
+const WORKFLOW_STEPS = [
+  {
+    step: "01",
+    title: "Report Submitted",
+    tag: "UNVERIFIED_REPORT",
+    description:
+      "Citizens in English or Odia, or buffer sensors, log a discrete sighting without triggering automated AI actions.",
+  },
+  {
+    step: "02",
+    title: "Officer Verifies",
+    tag: "OFFICER_VERIFIED",
+    description:
+      "An authorized forest officer reviews evidence and confirms the sighting, unlocking Commander evaluation.",
+  },
+  {
+    step: "03",
+    title: "Commander Evaluates",
+    tag: "PENDING_REVIEW",
+    description:
+      "AI runs deterministic village exposure and route-obstruction checks to draft ranked response options.",
+  },
+  {
+    step: "04",
+    title: "Officer Approves",
+    tag: "HUMAN_AUTHORITY",
+    description:
+      "Officers approve, modify, or reject patrol dispatches and community alerts before any field action occurs.",
+  },
+] as const;
 
 const ODISHA_CORRIDORS = [
   {
@@ -69,7 +143,7 @@ const ROLE_PORTALS = [
     role: "Citizen",
     title: "Community & Fringe Residents",
     description:
-      "Submit elephant sighting reports with location context and receive officer-approved safety advisories.",
+      "Submit elephant sighting reports with location context in English or Odia and receive officer-approved safety advisories.",
     badge: "Public Safety",
   },
   {
@@ -97,10 +171,7 @@ const ROLE_PORTALS = [
 
 function OdishaIkatDivider() {
   return (
-    <div
-      aria-hidden="true"
-      className="mx-auto max-w-6xl px-4 sm:px-6"
-    >
+    <div aria-hidden="true" className="mx-auto max-w-6xl px-4 sm:px-6">
       <div className="flex items-center gap-3 py-2">
         <div className="h-px flex-1 bg-border" />
         <div className="flex items-center gap-1.5">
@@ -115,6 +186,15 @@ function OdishaIkatDivider() {
 }
 
 export function LandingPage() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeScenarioId, setActiveScenarioId] = useState<
+    (typeof HERO_SCENARIOS)[number]["id"]
+  >("similipal");
+
+  const activeScenario =
+    HERO_SCENARIOS.find((item) => item.id === activeScenarioId) ??
+    HERO_SCENARIOS[0];
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       {/* Top Navigation */}
@@ -139,6 +219,12 @@ export function LandingPage() {
             className="hidden md:flex items-center gap-7 text-[13px] font-medium text-text-secondary"
           >
             <a
+              href="#workflow"
+              className="hover:text-foreground transition-colors"
+            >
+              How It Works
+            </a>
+            <a
               href="#corridors"
               className="hover:text-foreground transition-colors"
             >
@@ -154,14 +240,14 @@ export function LandingPage() {
               href="#roles"
               className="hover:text-foreground transition-colors"
             >
-              Operational Roles
+              Roles
             </a>
           </nav>
 
           <div className="flex items-center gap-2.5">
             <Link
               href="/login"
-              className="gs-btn-secondary inline-flex h-10 items-center justify-center rounded-xl px-4 text-[13px] font-semibold"
+              className="gs-btn-secondary hidden sm:inline-flex h-10 items-center justify-center rounded-xl px-4 text-[13px] font-semibold"
             >
               Sign In
             </Link>
@@ -169,11 +255,76 @@ export function LandingPage() {
               href="/register"
               className="gs-btn-primary hidden sm:inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold"
             >
-              <span>Get Started</span>
+              <span>Report / Register</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              className="gs-btn-secondary md:hidden inline-flex h-10 w-10 items-center justify-center rounded-xl"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-border/70 bg-background px-4 py-4 space-y-3">
+            <nav className="flex flex-col gap-2 text-[14px] font-medium text-text-secondary">
+              <a
+                href="#workflow"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 hover:bg-surface-secondary hover:text-foreground"
+              >
+                How It Works
+              </a>
+              <a
+                href="#corridors"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 hover:bg-surface-secondary hover:text-foreground"
+              >
+                Odisha Corridors
+              </a>
+              <a
+                href="#capabilities"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 hover:bg-surface-secondary hover:text-foreground"
+              >
+                Capabilities
+              </a>
+              <a
+                href="#roles"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 hover:bg-surface-secondary hover:text-foreground"
+              >
+                Operational Roles
+              </a>
+            </nav>
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="gs-btn-secondary inline-flex h-10 items-center justify-center rounded-xl text-[13px] font-semibold"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/register"
+                onClick={() => setMobileMenuOpen(false)}
+                className="gs-btn-primary inline-flex h-10 items-center justify-center rounded-xl text-[13px] font-semibold"
+              >
+                Register
+              </Link>
+            </div>
+          </div>
+        )}
       </header>
 
       <main className="flex-1">
@@ -182,9 +333,14 @@ export function LandingPage() {
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
             {/* Hero Copy */}
             <div className="lg:col-span-6 space-y-6">
-              <div className="gs-surface-soft inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-primary">
-                <Trees className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                <span>Odisha Elephant Corridor Network · Division Alpha</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="gs-surface-soft inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-primary">
+                  <Trees className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Odisha Elephant Corridor Network</span>
+                </div>
+                <span className="gs-surface-recessed inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-medium text-text-secondary">
+                  ଓଡ଼ିଆ &amp; English Citizen Support
+                </span>
               </div>
 
               <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.12] tracking-tight text-foreground">
@@ -196,7 +352,7 @@ export function LandingPage() {
 
               <p className="max-w-xl text-[15px] sm:text-[16px] leading-relaxed text-text-secondary">
                 From Similipal&apos;s sal forests to Satkosia&apos;s riverine
-                crossings, {SITE_CONFIG.officialName} unifies field sightings,
+                crossings, {SITE_CONFIG.officialName} unifies citizen sightings,
                 village exposure analysis, and route intelligence into an
                 advisory AI Forest Intelligence Commander.
               </p>
@@ -206,14 +362,14 @@ export function LandingPage() {
                   href="/login"
                   className="gs-btn-primary inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-[14px] font-semibold"
                 >
-                  <span>Open Command Portal</span>
+                  <span>Command &amp; Citizen Sign In</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link
                   href="/register"
                   className="gs-btn-secondary inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-[14px] font-semibold"
                 >
-                  <span>Register Citizen Account</span>
+                  <span>Report Sighting (New Citizen)</span>
                 </Link>
               </div>
 
@@ -242,9 +398,38 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Hero Visual + Neumorphic Advisory Card */}
+            {/* Hero Visual + Interactive Neumorphic Advisory Card */}
             <div className="lg:col-span-6">
               <div className="gs-surface-raised rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                    Interactive Advisory Preview
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Select illustrative Odisha scenario"
+                    className="gs-surface-recessed inline-flex items-center gap-1 rounded-xl p-1"
+                  >
+                    {HERO_SCENARIOS.map((scenario) => {
+                      const active = scenario.id === activeScenario.id;
+                      return (
+                        <button
+                          key={scenario.id}
+                          type="button"
+                          onClick={() => setActiveScenarioId(scenario.id)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                            active
+                              ? "bg-surface text-primary shadow-floating"
+                              : "text-text-secondary hover:text-foreground"
+                          }`}
+                        >
+                          {scenario.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="relative overflow-hidden rounded-xl border border-border-subtle">
                   <Image
                     src="/images/odisha-corridor-hero.jpg"
@@ -252,15 +437,15 @@ export function LandingPage() {
                     width={1200}
                     height={675}
                     priority
-                    className="h-56 sm:h-64 w-full object-cover"
+                    className="h-52 sm:h-60 w-full object-cover"
                   />
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#162118]/85 via-[#162118]/40 to-transparent p-4 flex items-end justify-between gap-2">
                     <div>
                       <p className="font-mono text-[10px] uppercase tracking-wider text-white/80">
-                        Sal Forest Buffer · Dawn Patrol
+                        {activeScenario.badge}
                       </p>
                       <p className="font-display text-[15px] font-semibold text-white">
-                        Northern Range Corridor
+                        {activeScenario.corridorTitle}
                       </p>
                     </div>
                     <span className="rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 px-2.5 py-1 font-mono text-[11px] font-medium text-white">
@@ -273,34 +458,38 @@ export function LandingPage() {
                 <div className="gs-surface-recessed rounded-xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-[12px]">
                     <span className="font-mono font-medium text-foreground">
-                      INC-001 · OFFICER_VERIFIED
+                      {activeScenario.incidentCode}
                     </span>
-                    <span className="rounded-md bg-danger/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-danger">
-                      CRITICAL
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${activeScenario.severityClass}`}
+                    >
+                      {activeScenario.severity}
                     </span>
                   </div>
                   <p className="text-[13px] leading-relaxed text-text-secondary">
-                    7-elephant herd confirmed near Salbari paddy boundary.
-                    Khadkai timber bridge obstructed; perimeter road clear.
+                    {activeScenario.summary}
                   </p>
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     <div className="rounded-lg bg-surface/85 px-3 py-2 border border-border-subtle">
                       <div className="text-[11px] text-text-muted">
-                        Nearest Settlement
+                        {activeScenario.settlementLabel}
                       </div>
                       <div className="font-mono text-[12px] font-semibold text-foreground mt-0.5">
-                        Salbari · 1.59 km
+                        {activeScenario.settlementValue}
                       </div>
                     </div>
                     <div className="rounded-lg bg-surface/85 px-3 py-2 border border-border-subtle">
                       <div className="text-[11px] text-text-muted">
-                        Proposed Unit
+                        {activeScenario.unitLabel}
                       </div>
                       <div className="font-mono text-[12px] font-semibold text-primary mt-0.5">
-                        Gaja-Alpha-1 · 14m
+                        {activeScenario.unitValue}
                       </div>
                     </div>
                   </div>
+                  <p className="text-[11px] text-text-muted pt-0.5">
+                    {activeScenario.tradeoffNote}
+                  </p>
                 </div>
 
                 <div className="gs-surface-soft rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
@@ -319,6 +508,52 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <OdishaIkatDivider />
+
+        {/* How It Works Workflow Strip */}
+        <section id="workflow" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between mb-8">
+            <div className="max-w-2xl">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
+                Operational Workflow
+              </p>
+              <h2 className="font-display text-2xl sm:text-[28px] font-bold text-foreground mt-1">
+                From Field Sighting to Officer-Approved Action
+              </h2>
+            </div>
+            <div className="gs-surface-soft inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[12px] font-medium text-primary shrink-0">
+              <FileCheck2 className="h-4 w-4" aria-hidden="true" />
+              <span>Zero Unchecked Automation</span>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {WORKFLOW_STEPS.map((item) => (
+              <div
+                key={item.step}
+                className="gs-surface-raised rounded-2xl p-5 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="gs-surface-recessed rounded-lg px-2.5 py-1 font-mono text-[12px] font-bold text-primary">
+                      {item.step}
+                    </span>
+                    <span className="font-mono text-[10px] font-medium text-text-muted">
+                      {item.tag}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-[15px] font-semibold text-foreground">
+                    {item.title}
+                  </h3>
+                  <p className="text-[13px] leading-relaxed text-text-secondary">
+                    {item.description}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -370,11 +605,9 @@ export function LandingPage() {
                     key={corridor.name}
                     className="gs-surface-soft rounded-xl p-4 space-y-1.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-display text-[14px] font-semibold text-foreground">
-                        {corridor.name}
-                      </h3>
-                    </div>
+                    <h3 className="font-display text-[14px] font-semibold text-foreground">
+                      {corridor.name}
+                    </h3>
                     <p className="font-mono text-[11px] font-medium text-primary">
                       {corridor.region}
                     </p>
@@ -539,7 +772,10 @@ export function LandingPage() {
               </p>
 
               <div className="gs-surface-soft inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[11px] font-medium text-primary">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <ShieldCheck
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
                 <span>Advisory AI · Officer Authority Enforced</span>
               </div>
             </div>
@@ -550,6 +786,14 @@ export function LandingPage() {
                 Platform
               </h3>
               <ul className="space-y-2.5 text-[13px] text-text-secondary">
+                <li>
+                  <a
+                    href="#workflow"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    How It Works
+                  </a>
+                </li>
                 <li>
                   <a
                     href="#corridors"
@@ -641,7 +885,7 @@ export function LandingPage() {
           {/* Bottom Bar */}
           <div className="mt-10 flex flex-col gap-3 border-t border-border-subtle pt-6 text-[12px] text-text-muted sm:flex-row sm:items-center sm:justify-between">
             <div>
-              © {new Date().getFullYear()}{" "}
+              © 2026{" "}
               <span className="font-display font-semibold text-foreground">
                 {SITE_CONFIG.officialName}
               </span>
