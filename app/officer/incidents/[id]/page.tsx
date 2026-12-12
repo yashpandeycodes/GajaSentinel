@@ -16,6 +16,8 @@ async function IncidentDetailRouteLoader({
   return <IncidentDetailView incidentId={id} />;
 }
 
+export const instant = false;
+
 export default function OfficerIncidentDetailPage({
   params,
 }: {

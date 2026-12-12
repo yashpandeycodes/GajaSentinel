@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Dispatch History",
 };
 
+export const instant = false;
+
 export default function ResponderHistoryPage() {
   return <ResponderWorkspace section="history" />;
 }

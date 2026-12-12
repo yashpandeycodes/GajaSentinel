@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "My Reports",
 };
 
+export const instant = false;
+
 export default function CitizenMyReportsPage() {
   return <ReportHistory />;
 }

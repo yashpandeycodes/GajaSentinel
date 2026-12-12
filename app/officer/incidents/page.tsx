@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Incident Management",
 };
 
+export const instant = false;
+
 export default function OfficerIncidentsPage() {
   return <IncidentManagementView />;
 }
