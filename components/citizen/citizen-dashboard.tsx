@@ -121,7 +121,7 @@ export function CitizenDashboard() {
 
             <Link
               href="/citizen/report-sighting"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-surface px-5 py-2.5 text-[14px] font-semibold text-primary hover:bg-primary-soft transition-colors shrink-0 shadow-floating"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-surface px-5 py-2.5 text-[14px] font-semibold text-primary hover:bg-primary-soft transition-colors shrink-0 shadow-sm"
             >
               <span>{messages.dashboard.primaryCtaButton}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
