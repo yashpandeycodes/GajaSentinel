@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 
 const HERO_SCENARIOS = [
   {
@@ -245,6 +246,7 @@ export function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <ThemeToggle />
             <Link
               href="/login"
               className="gs-btn-secondary hidden sm:inline-flex h-10 items-center justify-center rounded-xl px-4 text-[13px] font-semibold"
