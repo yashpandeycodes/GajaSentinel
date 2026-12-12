@@ -16,6 +16,7 @@ import {
 import {
   validateIncidentConsistency,
 } from "@/lib/incident-consistency";
+import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 
 import type { Prisma } from
   "@/generated/prisma/client";
@@ -158,6 +159,36 @@ export async function PATCH(
           data,
         });
       });
+
+    void publishRealtimeDomainEvent({
+      eventName:
+        nextStatus === "VERIFIED" ? "incident:verified" : "incident:updated",
+      actorUserId: auth.user.id,
+      payload: {
+        incidentId: updatedIncident.id,
+        status: updatedIncident.status.toLowerCase(),
+        verificationStatus:
+          updatedIncident.status === "VERIFIED" || updatedIncident.verifiedAt
+            ? "verified"
+            : "pending",
+        severity:
+          updatedIncident.riskLevel === "CRITICAL"
+            ? "critical"
+            : updatedIncident.riskLevel === "HIGH"
+              ? "high"
+              : updatedIncident.riskLevel === "LOW"
+                ? "low"
+                : "medium",
+        location: {
+          latitude: updatedIncident.latitude,
+          longitude: updatedIncident.longitude,
+          isApproximate: false,
+        },
+        ...(updatedIncident.village
+          ? { nearbyVillageNames: [updatedIncident.village] }
+          : {}),
+      },
+    });
 
     return NextResponse.json({
       success: true,

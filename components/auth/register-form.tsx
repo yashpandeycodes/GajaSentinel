@@ -64,6 +64,9 @@ export function RegisterForm() {
       setSuccessMessage(result.data.message);
       if (isDemoModeEnabled) {
         router.push("/citizen/dashboard");
+      } else {
+        setPassword("");
+        setConfirmPassword("");
       }
     }
   };
@@ -110,10 +113,20 @@ export function RegisterForm() {
       {successMessage && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-[#C5DFCF] bg-[#E6F2EB] p-3.5 text-[13px] text-[#226644]"
+          className="flex items-start justify-between gap-3 rounded-xl border border-[#C5DFCF] bg-[#E6F2EB] p-3.5 text-[13px] text-[#226644]"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{successMessage}</span>
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{successMessage}</span>
+          </div>
+          {!isDemoModeEnabled && (
+            <Link
+              href="/login"
+              className="shrink-0 font-semibold underline underline-offset-4 hover:text-[#16472E]"
+            >
+              Sign in
+            </Link>
+          )}
         </div>
       )}
 

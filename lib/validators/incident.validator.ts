@@ -48,3 +48,15 @@ export const updateIncidentStatusSchema = z.object({
 export const updateIncidentRiskSchema = z.object({
   riskLevel: riskLevelSchema,
 }).strict();
+
+export const createOfficerIncidentSchema = z.object({
+  title: z.string().trim().min(5).max(200),
+  description: z.string().trim().min(6).max(2000),
+  village: z.string().trim().min(1).max(100).optional(),
+  district: z.string().trim().min(1).max(100).optional(),
+  latitude: z.number().finite().min(-90).max(90).optional(),
+  longitude: z.number().finite().min(-180).max(180).optional(),
+  elephantCount: z.number().int().min(1).max(1000).optional(),
+  riskLevel: riskLevelSchema.default("MEDIUM"),
+  verifyAtCreation: z.boolean().default(false),
+}).strict();

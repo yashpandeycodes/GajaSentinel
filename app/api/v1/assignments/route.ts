@@ -8,6 +8,7 @@ import {
   assignmentQuerySchema,
 } from "@/lib/validators/assignment.validator";
 
+import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 import type { Prisma } from
   "@/generated/prisma/client";
 
@@ -216,6 +217,19 @@ export async function POST(request: Request) {
         });
       }
     );
+
+    void publishRealtimeDomainEvent({
+      eventName: "assignment:created",
+      divisionId: assignment.responder?.division ?? undefined,
+      actorUserId: auth.user.id,
+      payload: {
+        assignmentId: assignment.id,
+        incidentId: assignment.incidentId,
+        responderId: assignment.responderId,
+        status: "assigned",
+        approvedByOfficerId: auth.user.id,
+      },
+    });
 
     return NextResponse.json(
       {
