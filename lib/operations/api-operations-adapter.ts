@@ -434,7 +434,9 @@ function mapReportToCitizenSighting(row: BackendReportRow): CitizenSighting {
     hasGpsCoordinates:
       Number.isFinite(row.latitude) && Number.isFinite(row.longitude),
     hasPhotoEvidence: Boolean(row.imageUrl),
+    photoPreviewUrl: row.imageUrl ?? undefined,
     hasVoiceEvidence: Boolean(row.audioUrl),
+    audioPreviewUrl: row.audioUrl ?? undefined,
     verificationStatus: mapReportStatusToOfficerVerification(row.status),
     citizenVerificationStatus: mapReportStatusToCitizenVerification(row.status),
     linkedIncidentId: row.incidentId ?? undefined,
@@ -936,6 +938,13 @@ export class ApiOperationsAdapter implements OperationsAdapter {
     incidentId: string;
     actor: AuthenticatedUser;
   }): Promise<OperationsServiceResult<Incident>> {
+    if (params.incidentId.startsWith(REPORT_PREFIX)) {
+      return fail(
+        "INVALID_TRANSITION",
+        "Verify the pending sighting report first so it becomes an incident before running AI Commander evaluation.",
+      );
+    }
+
     const rawDetail = await fetchJson<{ incident: BackendIncidentRow }>(
       API_ENDPOINTS.incidents.byId(params.incidentId),
     );
@@ -948,8 +957,54 @@ export class ApiOperationsAdapter implements OperationsAdapter {
       rawInc.assignments ?? [],
     );
 
+    const summaryRes = await fetchJson<{
+      success?: boolean;
+      fallbackUsed?: boolean;
+      data?: {
+        shortSummary?: string;
+        detailedSummary?: string;
+        confirmedFacts?: Array<{ statement: string; source: string }>;
+        uncertainties?: string[];
+        recommendedOfficerAttention?: string[];
+        generatedAt?: string;
+      };
+    }>(API_ENDPOINTS.ai.incidentSummary(rawInc.id), {
+      method: "POST",
+      body: JSON.stringify({ triggerReason: "MANUAL_REGENERATION" }),
+    });
+
+    if (summaryRes.ok && summaryRes.data?.data?.shortSummary) {
+      const sum = summaryRes.data.data;
+      return {
+        ok: true,
+        data: {
+          ...mapped,
+          evidenceAssessment: {
+            status: "COMPLETED",
+            summary: sum.detailedSummary ?? sum.shortSummary,
+            contextualObservations: (sum.confirmedFacts ?? []).map(
+              (f) => `${f.statement} (${f.source})`,
+            ),
+            limitations: summaryRes.data.fallbackUsed
+              ? ["Generated via deterministic fallback while Gemini is unavailable."]
+              : [],
+            uncertainties: sum.uncertainties ?? [],
+            suggestedVerificationSteps:
+              sum.recommendedOfficerAttention && sum.recommendedOfficerAttention.length > 0
+                ? sum.recommendedOfficerAttention
+                : [
+                    "Officer approval required before dispatching any recommended patrol unit.",
+                  ],
+            assessedAtIso: sum.generatedAt ?? new Date().toISOString(),
+            isDemo: false,
+          },
+        },
+      };
+    }
+
     const commanderRes = await fetchJson<{
       status: string;
+      reason?: string;
       recommendation?: {
         situationSummary?: string;
         reasoning?: string;
@@ -988,6 +1043,21 @@ export class ApiOperationsAdapter implements OperationsAdapter {
       };
     }
 
+    if (commanderRes.data.status === "IGNORED") {
+      return {
+        ok: true,
+        data: {
+          ...mapped,
+          evidenceAssessment: {
+            ...mapped.evidenceAssessment,
+            status: "INSUFFICIENT_EVIDENCE",
+            summary:
+              commanderRes.data.reason ??
+              "Commander deferred evaluation until this incident reaches a verifiable event state.",
+          },
+        },
+      };
+    }
     const rec = commanderRes.data.recommendation;
     if (!rec) {
       return { ok: true, data: mapped };

@@ -24,6 +24,8 @@ const ICON_CONTAINER_STYLES: Record<KpiMetric["tone"], string> = {
   success:
     "bg-primary-soft text-primary border-[#CADCCA] dark:border-primary/35 dark:text-[#58C491]",
   info: "bg-[#E9EFF6] text-info border-[#CBD8E8] dark:bg-info/15 dark:border-info/30",
+  olive:
+    "bg-[#EFF2EC] text-[#526146] border-[#D2DACB] dark:bg-olive/15 dark:border-olive/30 dark:text-[#A3B692]",
   neutral: "bg-surface-secondary text-olive border-border",
 };
 

@@ -30,4 +30,10 @@ export const DESIGN_TOKENS = {
   },
 } as const;
 
-export type SemanticTone = "success" | "info" | "warning" | "critical" | "neutral";
+export type SemanticTone =
+  | "success"
+  | "info"
+  | "warning"
+  | "critical"
+  | "olive"
+  | "neutral";

@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Compass, LocateFixed, MapPin } from "lucide-react";
+import { ArrowUpRight, Compass, LocateFixed, MapPin } from "lucide-react";
 import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import { SectionHeader } from "@/components/shared/section-header";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -12,6 +13,8 @@ interface GeospatialMapPlaceholderProps {
   zones: readonly MapZonePlaceholder[];
   responders?: readonly MapResponderMarker[];
   subtitle?: string;
+  liveMapHref?: string;
+  resolveIncidentHref?: (zoneId: string) => string | null;
 }
 
 type LayerOverlayMode = "all" | "incidents" | "responders";
@@ -20,7 +23,7 @@ const RISK_STYLE: Record<
   MapZonePlaceholder["riskLevel"],
   {
     label: string;
-    tone: "critical" | "warning" | "info";
+    tone: "critical" | "warning" | "olive";
     leafletRisk: "CRITICAL" | "HIGH" | "MODERATE";
   }
 > = {
@@ -36,7 +39,7 @@ const RISK_STYLE: Record<
   },
   monitored: {
     label: "Monitored Sector",
-    tone: "info",
+    tone: "olive",
     leafletRisk: "MODERATE",
   },
 };
@@ -55,6 +58,8 @@ export function GeospatialMapPlaceholder({
   zones,
   responders = [],
   subtitle = "Interactive Odisha corridor map · OpenStreetMap",
+  liveMapHref,
+  resolveIncidentHref,
 }: GeospatialMapPlaceholderProps) {
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     zones[1]?.id ?? zones[0]?.id ?? "",
@@ -100,7 +105,7 @@ export function GeospatialMapPlaceholder({
         lat: coords.lat,
         lng: coords.lng,
         label: unit.callsign,
-        isLive: unit.status === "on-scene" || unit.status === "en-route",
+        isLive: unit.status === "en-route",
       };
     });
   }, [showResponders, responders]);
@@ -137,34 +142,45 @@ export function GeospatialMapPlaceholder({
         title="Geospatial Operations Map"
         subtitle={subtitle}
         action={
-          <div
-            role="group"
-            aria-label="Map layer visibility"
-            className="gs-surface-recessed inline-flex items-center gap-1 rounded-xl p-1"
-          >
-            {(
-              [
-                { id: "all", label: "All Layers" },
-                { id: "incidents", label: "Incidents" },
-                { id: "responders", label: "Responders" },
-              ] as const
-            ).map((option) => {
-              const active = layerMode === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => setLayerMode(option.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition-all ${
-                    active
-                      ? "bg-surface text-foreground shadow-floating"
-                      : "text-text-secondary hover:text-foreground"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Map layer visibility"
+              className="gs-surface-recessed inline-flex items-center gap-1 rounded-xl p-1"
+            >
+              {(
+                [
+                  { id: "all", label: "All Layers" },
+                  { id: "incidents", label: "Incidents" },
+                  { id: "responders", label: "Responders" },
+                ] as const
+              ).map((option) => {
+                const active = layerMode === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setLayerMode(option.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition-all ${
+                      active
+                        ? "bg-surface text-foreground shadow-floating"
+                        : "text-text-secondary hover:text-foreground"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            {liveMapHref && (
+              <Link
+                href={liveMapHref}
+                className="gs-btn-secondary inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+              >
+                Live Map
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
           </div>
         }
       />
@@ -208,6 +224,10 @@ export function GeospatialMapPlaceholder({
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-warning" />
             Elevated watch
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#68785B]" />
+            Monitored
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-primary" />
@@ -256,6 +276,15 @@ export function GeospatialMapPlaceholder({
                   {selectedZone.settlementsNearby}
                 </strong>
               </span>
+            )}
+            {resolveIncidentHref?.(selectedZone.id) && (
+              <Link
+                href={resolveIncidentHref(selectedZone.id) ?? "#"}
+                className="inline-flex items-center gap-1 font-medium text-primary hover:text-primary-hover"
+              >
+                Open incident
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             )}
           </div>
         </div>

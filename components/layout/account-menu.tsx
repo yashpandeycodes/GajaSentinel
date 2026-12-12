@@ -187,16 +187,29 @@ export function AccountMenu({ workspaceRole }: AccountMenuProps) {
 
           {/* Account Actions */}
           <div className="mt-2.5 space-y-1">
-            <div
-              className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] text-text-muted"
-              title="Profile route is scheduled for a later milestone"
-            >
-              <span className="inline-flex items-center gap-2">
-                <User className="h-3.5 w-3.5" aria-hidden="true" />
-                Profile
-              </span>
-              <span className="text-[11px]">Unavailable</span>
-            </div>
+            {session ? (
+              <Link
+                href="/profile"
+                onClick={() => setOpen(false)}
+                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[12px] font-medium text-foreground hover:bg-surface-secondary transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <User className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Profile &amp; preferences
+                </span>
+              </Link>
+            ) : (
+              <div
+                className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] text-text-muted"
+                title="Sign in to access your profile"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <User className="h-3.5 w-3.5" aria-hidden="true" />
+                  Profile
+                </span>
+                <span className="text-[11px]">Sign in required</span>
+              </div>
+            )}
 
             {session ? (
               <button

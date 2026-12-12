@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Radio, RefreshCw, Shield, Users } from "lucide-react";
+import { ActionConfirmationDialog } from "@/components/officer/action-confirmation-dialog";
+import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useAuth } from "@/hooks/use-auth";
@@ -38,6 +40,8 @@ export function OfficerRespondersView() {
     responders,
     incidents,
     loading,
+    error,
+    isDemoData,
     refreshWorkspace,
     assignResponder,
   } = useOperations();
@@ -48,6 +52,9 @@ export function OfficerRespondersView() {
     "Proceed to verified coordinates and secure perimeter corridor.",
   );
   const [busyResponderId, setBusyResponderId] = useState<string | null>(null);
+  const [pendingDispatchResponderId, setPendingDispatchResponderId] = useState<
+    string | null
+  >(null);
   const [notice, setNotice] = useState<{
     tone: "success" | "warning" | "critical";
     message: string;
@@ -65,7 +72,7 @@ export function OfficerRespondersView() {
     dispatchableIncidents[0] ??
     null;
 
-  const handleDispatch = async (responderId: string) => {
+  const handleDispatch = async (responderId: string, overrideNote?: string) => {
     if (!activeIncident) {
       setNotice({
         tone: "warning",
@@ -80,13 +87,13 @@ export function OfficerRespondersView() {
       const res = await assignResponder({
         incidentId: activeIncident.id,
         responderId,
-        instructions,
+        instructions: overrideNote || instructions,
       });
 
       if (res.ok) {
         setNotice({
           tone: "success",
-          message: `Dispatched unit to ${activeIncident.title}.`,
+          message: `Dispatched unit to ${activeIncident.code} · ${activeIncident.title}.`,
         });
       } else {
         setNotice({
@@ -96,8 +103,13 @@ export function OfficerRespondersView() {
       }
     } finally {
       setBusyResponderId(null);
+      setPendingDispatchResponderId(null);
     }
   };
+
+  const pendingResponder = responders.find(
+    (r) => r.id === pendingDispatchResponderId,
+  );
 
   return (
     <div className="space-y-5">
@@ -116,6 +128,9 @@ export function OfficerRespondersView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isDemoData && (
+            <SampleDataNotice label="Demo Mode · Local sample patrol roster" />
+          )}
           <StatusBadge
             tone={realtime.socketState === "connected" ? "success" : "neutral"}
             showDot
@@ -125,13 +140,30 @@ export function OfficerRespondersView() {
           <button
             type="button"
             onClick={() => void refreshWorkspace()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-secondary"
+            className="gs-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh Roster
           </button>
         </div>
       </header>
+
+      {error ? (
+        <SurfaceCard elevation="soft" padding="sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <span className="font-medium text-danger">
+              Unable to load responder roster: {error.message}
+            </span>
+            <button
+              type="button"
+              onClick={() => void refreshWorkspace()}
+              className="gs-btn-secondary rounded-lg px-2.5 py-1 text-[12px] font-medium"
+            >
+              Retry
+            </button>
+          </div>
+        </SurfaceCard>
+      ) : null}
 
       {notice ? (
         <SurfaceCard elevation="soft" padding="sm">
@@ -155,14 +187,14 @@ export function OfficerRespondersView() {
             <select
               value={activeIncident?.id ?? ""}
               onChange={(e) => setSelectedIncidentId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+              className="gs-surface-recessed mt-1 min-h-10 w-full rounded-xl px-2.5 py-2 text-[13px] leading-snug text-foreground"
             >
               {dispatchableIncidents.length === 0 ? (
                 <option value="">No verified incidents ready for dispatch</option>
               ) : (
                 dispatchableIncidents.map((inc) => (
                   <option key={inc.id} value={inc.id}>
-                    {inc.title} · {inc.generalLocation} ({inc.operationalStatus})
+                    {inc.code} · {inc.title} ({inc.operationalStatus})
                   </option>
                 ))
               )}
@@ -174,7 +206,7 @@ export function OfficerRespondersView() {
               type="text"
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+              className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
             />
           </label>
         </div>
@@ -306,20 +338,37 @@ export function OfficerRespondersView() {
                     resp.availability !== "AVAILABLE" ||
                     busyResponderId !== null
                   }
-                  onClick={() => void handleDispatch(resp.id)}
-                  className="inline-flex h-8 w-full items-center justify-center rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => setPendingDispatchResponderId(resp.id)}
+                  className="gs-btn-primary inline-flex h-9 w-full items-center justify-center rounded-xl px-3 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busyResponderId === resp.id
                     ? "Dispatching..."
-                    : resp.availability === "AVAILABLE"
-                      ? "Approve & Assign Patrol Unit"
-                      : `Unit ${resp.availability}`}
+                    : resp.availability === "AVAILABLE" && activeIncident
+                      ? `Assign to ${activeIncident.code}`
+                      : resp.availability === "AVAILABLE"
+                        ? "No Verified Incident Target"
+                        : `Unit ${resp.availability}`}
                 </button>
               </SurfaceCard>
             );
           })
         )}
       </div>
+
+      <ActionConfirmationDialog
+        open={Boolean(pendingResponder && activeIncident)}
+        title={`Dispatch ${pendingResponder?.unitCode ?? "Unit"} to ${activeIncident?.code ?? "Incident"}`}
+        description={`Confirm assignment of ${pendingResponder?.name ?? "unit"} to ${activeIncident?.title ?? "incident"} (${activeIncident?.generalLocation ?? ""}).`}
+        confirmLabel="Confirm Dispatch"
+        noteLabel="Dispatch instructions"
+        notePlaceholder={instructions}
+        isDemo={isDemoData}
+        onCancel={() => setPendingDispatchResponderId(null)}
+        onConfirm={async (note) => {
+          if (!pendingResponder) return;
+          await handleDispatch(pendingResponder.id, note || instructions);
+        }}
+      />
     </div>
   );
 }

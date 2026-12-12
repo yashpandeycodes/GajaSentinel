@@ -236,7 +236,10 @@ export function IncidentDetailView({ incidentId }: IncidentDetailViewProps) {
             incidentVerificationStatus={incident.verificationStatus}
             isDemo={isDemoData}
             onRequestDemoPreview={async () => {
-              await requestDemoAssessmentPreview(incident.id);
+              const res = await requestDemoAssessmentPreview(incident.id);
+              return res.ok
+                ? { ok: true }
+                : { ok: false, errorMessage: res.error.message };
             }}
           />
 

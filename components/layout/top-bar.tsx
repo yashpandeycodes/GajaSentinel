@@ -57,8 +57,20 @@ export function TopBar({
 
   const handleSearchSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (workspaceRole === "OFFICER" && pathname !== "/officer/incidents") {
+    if (
+      workspaceRole === "OFFICER" &&
+      pathname !== "/officer/incidents" &&
+      pathname !== "/officer/map"
+    ) {
       router.push("/officer/incidents");
+      return;
+    }
+    if (
+      workspaceRole === "ADMIN" &&
+      pathname !== "/admin/areas" &&
+      pathname !== "/admin/users"
+    ) {
+      router.push("/admin/areas");
     }
   };
 
@@ -101,7 +113,7 @@ export function TopBar({
 
           <div
             className="hidden lg:inline-flex items-center gap-2 rounded-lg bg-surface-secondary/75 px-2.5 py-1.5 text-[12px] font-medium"
-            title="Live socket transport is in standby for this UI preview"
+            title={`Realtime transport: ${connection.label}`}
           >
             <span
               className={`h-2 w-2 rounded-full shrink-0 ${connection.dotClass} ${

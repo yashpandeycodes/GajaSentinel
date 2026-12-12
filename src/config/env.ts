@@ -65,6 +65,13 @@ export type AppEnv = z.infer<typeof envSchema>;
 export function loadEnv(overrides: Record<string, string | undefined> = {}): AppEnv {
   const merged: Record<string, string | undefined> = { ...process.env, ...overrides };
   if (
+    !Object.prototype.hasOwnProperty.call(overrides, 'REALTIME_PORT') &&
+    !merged.REALTIME_PORT &&
+    merged.PORT
+  ) {
+    merged.REALTIME_PORT = merged.PORT;
+  }
+  if (
     !Object.prototype.hasOwnProperty.call(overrides, 'AUTH_JWT_SECRET') &&
     !merged.AUTH_JWT_SECRET &&
     merged.JWT_SECRET

@@ -117,20 +117,18 @@ async function fetchResponderAreaLabel(): Promise<string | undefined> {
 export class ApiAuthAdapter implements AuthAdapter {
   public readonly mode = "backend" as const;
 
-  public async login(
-    credentials: LoginCredentials,
+  private async executeSessionPost(
+    endpoint: string,
+    payloadBody: Record<string, unknown>,
   ): Promise<AuthResult<AuthSession>> {
     try {
-      const response = await fetch(buildApiUrl(API_ENDPOINTS.auth.login), {
+      const response = await fetch(buildApiUrl(endpoint), {
         method: "POST",
         credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          email: credentials.email.trim().toLowerCase(),
-          password: credentials.password,
-        }),
+        body: JSON.stringify(payloadBody),
       });
 
       const payload = await safeParseJson<BackendAuthResponse>(response);
@@ -182,6 +180,21 @@ export class ApiAuthAdapter implements AuthAdapter {
         },
       };
     }
+  }
+
+  public async login(
+    credentials: LoginCredentials,
+  ): Promise<AuthResult<AuthSession>> {
+    return this.executeSessionPost(API_ENDPOINTS.auth.login, {
+      email: credentials.email.trim().toLowerCase(),
+      password: credentials.password,
+    });
+  }
+
+  public async loginQuickRole(
+    role: "CITIZEN" | "OFFICER" | "RESPONDER",
+  ): Promise<AuthResult<AuthSession>> {
+    return this.executeSessionPost(API_ENDPOINTS.auth.demoLogin, { role });
   }
 
   public async registerCitizen(

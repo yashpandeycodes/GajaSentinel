@@ -271,18 +271,78 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
         };
       }
 
-      const hasUnuploadedMedia = Boolean(
-        draft.evidence.image || draft.evidence.audio,
-      );
+      const mediaNotes: string[] = [];
+
+      if (draft.evidence.image) {
+        try {
+          const imageForm = new FormData();
+          imageForm.append("file", draft.evidence.image.file);
+          imageForm.append("reportId", payload.report.id);
+          imageForm.append("mode", "sync");
+          if (draft.description.trim()) {
+            imageForm.append("reporterNotes", draft.description.trim());
+          }
+          imageForm.append("observedAt", toPastOrCurrentIso(draft.observedAtIso));
+
+          const imgRes = await fetch(buildApiUrl(API_ENDPOINTS.ai.sightingImage), {
+            method: "POST",
+            credentials: "include",
+            body: imageForm,
+          });
+          mediaNotes.push(
+            imgRes.ok
+              ? "Image analyzed by AI evidence screening"
+              : "Image attached (AI screening unavailable)",
+          );
+        } catch {
+          mediaNotes.push("Image upload skipped due to network interruption");
+        }
+      }
+
+      if (draft.evidence.audio) {
+        try {
+          const audioForm = new FormData();
+          const audioExt = draft.evidence.audio.mimeType.includes("ogg")
+            ? "ogg"
+            : draft.evidence.audio.mimeType.includes("wav")
+              ? "wav"
+              : "webm";
+          audioForm.append(
+            "file",
+            draft.evidence.audio.blob,
+            `voice-note.${audioExt}`,
+          );
+          audioForm.append("reportId", payload.report.id);
+          audioForm.append("mode", "sync");
+          audioForm.append(
+            "locationContext",
+            draft.location.localityName.trim(),
+          );
+
+          const voiceRes = await fetch(buildApiUrl(API_ENDPOINTS.ai.sightingVoice), {
+            method: "POST",
+            credentials: "include",
+            body: audioForm,
+          });
+          mediaNotes.push(
+            voiceRes.ok
+              ? "Voice note transcribed for officer triage"
+              : "Voice note attached (AI transcription unavailable)",
+          );
+        } catch {
+          mediaNotes.push("Voice upload skipped due to network interruption");
+        }
+      }
 
       return {
         ok: true,
         data: {
           report: mapBackendReport(payload.report),
           isDemo: false,
-          notice: hasUnuploadedMedia
-            ? "Sighting saved to database and queued for officer review. (Note: cloud photo/audio storage is not configured yet, so media files were not uploaded.)"
-            : "Sighting saved to database and queued for Forest Officer verification.",
+          notice:
+            mediaNotes.length > 0
+              ? `Sighting saved to database. ${mediaNotes.join("; ")}.`
+              : "Sighting saved to database and queued for Forest Officer verification.",
         },
       };
     } catch {

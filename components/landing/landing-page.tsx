@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 
 const HERO_SCENARIOS = [
@@ -202,9 +203,10 @@ export function LandingPage() {
       <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="gs-btn-primary flex h-10 w-10 items-center justify-center rounded-xl font-display text-sm font-bold tracking-wider">
-              {SITE_CONFIG.shortName}
-            </div>
+            <BrandMark
+              size={40}
+              className="shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+            />
             <div>
               <div className="font-display text-[15px] font-bold tracking-tight text-foreground">
                 {SITE_CONFIG.officialName}
@@ -757,9 +759,7 @@ export function LandingPage() {
             {/* Brand & Mission */}
             <div className="lg:col-span-5 space-y-4">
               <Link href="/" className="inline-flex items-center gap-3">
-                <div className="gs-btn-primary flex h-10 w-10 items-center justify-center rounded-xl font-display text-sm font-bold tracking-wider">
-                  {SITE_CONFIG.shortName}
-                </div>
+                <BrandMark size={40} className="shrink-0" />
                 <div>
                   <div className="font-display text-[15px] font-bold tracking-tight text-foreground">
                     {SITE_CONFIG.officialName}

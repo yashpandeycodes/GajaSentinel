@@ -168,6 +168,9 @@ export interface CitizenMessages {
     publishedLabel: string;
     guidanceHeading: string;
     publicPrivacyNote: string;
+    sampleAlertLabel: string;
+    loadingAlertsText: string;
+    errorAlertsTitle: string;
   };
   guidelines: {
     title: string;
@@ -368,6 +371,9 @@ const EN_CITIZEN_MESSAGES: CitizenMessages = {
     guidanceHeading: "Recommended precautions",
     publicPrivacyNote:
       "Exact elephant GPS coordinates and responder positions are withheld from public views for wildlife and community safety.",
+    sampleAlertLabel: "Sample alert",
+    loadingAlertsText: "Loading safety advisories...",
+    errorAlertsTitle: "Unable to load safety alerts",
   },
   guidelines: {
     title: "Safety Guidelines",
@@ -607,6 +613,9 @@ const OR_CITIZEN_MESSAGES: CitizenMessages = {
     guidanceHeading: "ସୁପାରିଶ କରାଯାଇଥିବା ସତର୍କତା",
     publicPrivacyNote:
       "ବନ୍ୟପ୍ରାଣୀ ଓ ଜନସୁରକ୍ଷା ପାଇଁ ସଠିକ୍ GPS ସ୍ଥାନ ସାର୍ବଜନୀନ କରାଯାଏ ନାହିଁ।",
+    sampleAlertLabel: "ନମୁନା ସୂଚନା",
+    loadingAlertsText: "ସୁରକ୍ଷା ସୂଚନା ଲୋଡ୍ ହେଉଛି...",
+    errorAlertsTitle: "ସୁରକ୍ଷା ସୂଚନା ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ",
   },
   guidelines: {
     title: "ସୁରକ୍ଷା ନିୟମାବଳୀ",

@@ -25,6 +25,10 @@ const TONE_STYLES: Record<SemanticTone, { badge: string; dot: string }> = {
     badge: "bg-[#F9EAEA] text-[#9E3232] border-[#ECCACA]",
     dot: "bg-danger",
   },
+  olive: {
+    badge: "bg-[#EFF2EC] text-[#526146] border-[#D2DACB]",
+    dot: "bg-[#68785B]",
+  },
   neutral: {
     badge: "bg-surface-secondary text-text-secondary border-border",
     dot: "bg-text-muted",
