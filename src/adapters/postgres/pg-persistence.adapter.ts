@@ -29,40 +29,78 @@ export class PgPersistenceAdapter implements PersistencePort {
   constructor(private readonly pg: PgClientManager) {}
 
   async saveLocationBreadcrumb(input: LocationBreadcrumbInput): Promise<void> {
-    await this.pg.query(
-      `INSERT INTO responder_location_history (
-         event_id,
-         responder_id,
-         assignment_id,
-         location,
-         accuracy_meters,
-         speed_mps,
-         heading_deg,
-         recorded_at
-       )
-       VALUES (
-         $1,
-         $2,
-         $3,
-         ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography,
-         $6,
-         $7,
-         $8,
-         $9::timestamptz
-       )
-       ON CONFLICT (event_id) DO NOTHING`,
-      [
-        input.eventId,
+    let persistedToHistory = false;
+    try {
+      await this.pg.query(
+        `INSERT INTO responder_location_history (
+           event_id,
+           responder_id,
+           assignment_id,
+           location,
+           accuracy_meters,
+           speed_mps,
+           heading_deg,
+           recorded_at
+         )
+         VALUES (
+           $1,
+           $2,
+           $3,
+           ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography,
+           $6,
+           $7,
+           $8,
+           $9::timestamptz
+         )
+         ON CONFLICT (event_id) DO NOTHING`,
+        [
+          input.eventId,
+          input.responderId,
+          input.assignmentId ?? null,
+          input.longitude,
+          input.latitude,
+          input.accuracyMeters,
+          input.speedMps ?? null,
+          input.headingDeg ?? null,
+          input.recordedAt,
+        ],
+      );
+      persistedToHistory = true;
+    } catch {
+      // Fallback below handles Member 2's Prisma ResponderLocation / ResponderProfile tables
+    }
+
+    // Sync into Member 2's Prisma ResponderLocation & ResponderProfile when UUID matches
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         input.responderId,
-        input.assignmentId ?? null,
-        input.longitude,
-        input.latitude,
-        input.accuracyMeters,
-        input.speedMps ?? null,
-        input.headingDeg ?? null,
-        input.recordedAt,
-      ],
-    );
+      )
+    ) {
+      try {
+        await this.pg.query(
+          `INSERT INTO "ResponderLocation" ("id", "responderId", "latitude", "longitude", "accuracy", "speed", "heading", "recordedAt")
+           VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4, $5, $6, $7::timestamp)`,
+          [
+            input.responderId,
+            input.latitude,
+            input.longitude,
+            input.accuracyMeters,
+            input.speedMps ?? null,
+            input.headingDeg ?? null,
+            input.recordedAt,
+          ],
+        );
+        await this.pg.query(
+          `UPDATE "ResponderProfile"
+           SET "currentLatitude" = $2, "currentLongitude" = $3, "lastLocationAt" = $4::timestamp, "updatedAt" = NOW()
+           WHERE "id" = $1::uuid`,
+          [input.responderId, input.latitude, input.longitude, input.recordedAt],
+        );
+        persistedToHistory = true;
+      } catch {
+        if (!persistedToHistory) throw new Error('Failed to persist location breadcrumb.');
+      }
+    }
   }
 
   async saveGeofenceEvent(input: GeofenceEventInput): Promise<void> {
@@ -204,35 +242,173 @@ export class PgPersistenceAdapter implements PersistencePort {
   }
 
   async getResponderById(responderId: string): Promise<ResponderRecord | null> {
-    const result = await this.pg.query<ResponderRow>(
-      `${RESPONDER_BASE_SELECT}
-       WHERE r.id = $1
+    try {
+      const result = await this.pg.query<ResponderRow>(
+        `${RESPONDER_BASE_SELECT}
+         WHERE r.id = $1
+         LIMIT 1`,
+        [responderId],
+      );
+      if (result.rows[0]) {
+        return mapResponderRow(result.rows[0]);
+      }
+    } catch {
+      // Fallback to Member 2's Prisma ResponderProfile table
+    }
+
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        responderId,
+      )
+    ) {
+      return null;
+    }
+
+    const prismaRes = await this.pg.query<{
+      id: string;
+      userId: string;
+      name: string;
+      designation: string;
+      division: string;
+      status: string;
+      currentLatitude: number | null;
+      currentLongitude: number | null;
+      lastLocationAt: Date | null;
+    }>(
+      `SELECT p."id"::text, p."userId"::text, u."name", p."designation", p."division", p."status"::text, p."currentLatitude", p."currentLongitude", p."lastLocationAt"
+       FROM "ResponderProfile" p
+       INNER JOIN "User" u ON u."id" = p."userId"
+       WHERE p."id" = $1::uuid
        LIMIT 1`,
       [responderId],
     );
 
-    return result.rows[0] ? mapResponderRow(result.rows[0]) : null;
+    const row = prismaRes.rows[0];
+    if (!row) return null;
+
+    const statusMap: Record<string, ResponderOperationalStatus> = {
+      AVAILABLE: 'available',
+      ASSIGNED: 'dispatched',
+      EN_ROUTE: 'dispatched',
+      ON_SITE: 'on_scene',
+      UNAVAILABLE: 'unavailable',
+      OFF_DUTY: 'offline',
+    };
+
+    return {
+      id: row.id,
+      userId: row.userId,
+      teamName: row.name || row.designation,
+      divisionId: row.division || 'Odisha Forest Division',
+      status: statusMap[row.status] ?? 'available',
+      trackingConsent: true,
+      activeDuty: row.status !== 'OFF_DUTY',
+      capabilities: [row.designation],
+      activeAssignmentCount: 0,
+      maxWorkload: 2,
+      ...(row.currentLatitude !== null && row.currentLongitude !== null
+        ? { location: { latitude: row.currentLatitude, longitude: row.currentLongitude } }
+        : {}),
+      ...(row.lastLocationAt ? { lastSeenAt: row.lastLocationAt.toISOString() } : {}),
+    };
   }
 
   async getResponderByUserId(userId: string): Promise<ResponderRecord | null> {
-    const result = await this.pg.query<ResponderRow>(
-      `${RESPONDER_BASE_SELECT}
-       WHERE r.user_id = $1
-       LIMIT 1`,
+    try {
+      const result = await this.pg.query<ResponderRow>(
+        `${RESPONDER_BASE_SELECT}
+         WHERE r.user_id = $1
+         LIMIT 1`,
+        [userId],
+      );
+      if (result.rows[0]) {
+        return mapResponderRow(result.rows[0]);
+      }
+    } catch {
+      // Fallback to Member 2's Prisma ResponderProfile table
+    }
+
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        userId,
+      )
+    ) {
+      return null;
+    }
+
+    const prismaRes = await this.pg.query<{ id: string }>(
+      `SELECT "id"::text FROM "ResponderProfile" WHERE "userId" = $1::uuid LIMIT 1`,
       [userId],
     );
-
-    return result.rows[0] ? mapResponderRow(result.rows[0]) : null;
+    return prismaRes.rows[0] ? this.getResponderById(prismaRes.rows[0].id) : null;
   }
 
   async getIncidentById(incidentId: string): Promise<IncidentRecord | null> {
-    const result = await this.pg.query<IncidentRow>(
-      `${INCIDENT_BASE_SELECT}
-       WHERE i.id = $1
+    try {
+      const result = await this.pg.query<IncidentRow>(
+        `${INCIDENT_BASE_SELECT}
+         WHERE i.id = $1
+         LIMIT 1`,
+        [incidentId],
+      );
+      if (result.rows[0]) {
+        return mapIncidentRow(result.rows[0]);
+      }
+    } catch {
+      // Fallback to Member 2's Prisma Incident table
+    }
+
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        incidentId,
+      )
+    ) {
+      return null;
+    }
+
+    const prismaInc = await this.pg.query<{
+      id: string;
+      status: string;
+      riskLevel: string;
+      latitude: number;
+      longitude: number;
+      createdAt: Date;
+      verifiedAt: Date | null;
+    }>(
+      `SELECT "id"::text, "status"::text, "riskLevel"::text, "latitude", "longitude", "createdAt", "verifiedAt"
+       FROM "Incident"
+       WHERE "id" = $1::uuid
        LIMIT 1`,
       [incidentId],
     );
+    const inc = prismaInc.rows[0];
+    if (!inc) return null;
 
-    return result.rows[0] ? mapIncidentRow(result.rows[0]) : null;
+    return {
+      id: inc.id,
+      divisionId: 'Odisha Forest Division',
+      status:
+        inc.status === 'RESOLVED' || inc.status === 'CLOSED'
+          ? 'resolved'
+          : inc.status === 'RESPONDING'
+            ? 'in_progress'
+            : inc.status === 'RESPONSE_PLANNED'
+              ? 'assigned'
+              : inc.status === 'VERIFIED'
+                ? 'verified'
+                : 'reported',
+      verificationStatus: inc.verifiedAt ? 'verified' : 'pending_review',
+      severity:
+        inc.riskLevel === 'CRITICAL'
+          ? 'critical'
+          : inc.riskLevel === 'HIGH'
+            ? 'high'
+            : inc.riskLevel === 'LOW'
+              ? 'low'
+              : 'medium',
+      location: { latitude: inc.latitude, longitude: inc.longitude },
+      reportedAt: inc.createdAt.toISOString(),
+      ...(inc.verifiedAt ? { verifiedAt: inc.verifiedAt.toISOString() } : {}),
+    };
   }
 }

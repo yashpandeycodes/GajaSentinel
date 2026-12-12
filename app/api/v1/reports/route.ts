@@ -7,6 +7,7 @@ import {
   reportQuerySchema,
 } from "@/lib/validators/report.validator";
 
+import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 import type { Prisma } from "@/generated/prisma/client";
 
 // POST: Submit a new elephant sighting
@@ -43,6 +44,21 @@ export async function POST(request: Request) {
         observedAt: observedAt
           ? new Date(observedAt)
           : new Date(),
+      },
+    });
+
+    void publishRealtimeDomainEvent({
+      eventName: "sighting:created",
+      actorUserId: auth.user.id,
+      payload: {
+        sightingId: report.id,
+        location: {
+          latitude: report.latitude,
+          longitude: report.longitude,
+          isApproximate: false,
+        },
+        verificationStatus: "pending_review",
+        summary: report.description,
       },
     });
 

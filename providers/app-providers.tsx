@@ -6,6 +6,7 @@ import { AuthProvider } from "./auth-provider";
 import { CitizenProvider } from "./citizen-provider";
 import { LocaleProvider } from "./locale-provider";
 import { OperationsProvider } from "./operations-provider";
+import { RealtimeProvider } from "./realtime-provider";
 import { ShellProvider } from "./shell-provider";
 
 interface AppProvidersProps {
@@ -19,7 +20,9 @@ export function AppProviders({ children, initialRole }: AppProvidersProps) {
       <AuthProvider>
         <CitizenProvider>
           <OperationsProvider>
-            <ShellProvider initialRole={initialRole}>{children}</ShellProvider>
+            <ShellProvider initialRole={initialRole}>
+              <RealtimeProvider>{children}</RealtimeProvider>
+            </ShellProvider>
           </OperationsProvider>
         </CitizenProvider>
       </AuthProvider>

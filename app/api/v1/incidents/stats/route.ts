@@ -88,6 +88,7 @@ export async function GET() {
 
       prisma.incident.groupBy({
         by: ["status"],
+        orderBy: { status: "asc" },
         _count: {
           _all: true,
         },
@@ -95,6 +96,7 @@ export async function GET() {
 
       prisma.incident.groupBy({
         by: ["riskLevel"],
+        orderBy: { riskLevel: "asc" },
         _count: {
           _all: true,
         },
@@ -121,12 +123,18 @@ export async function GET() {
         breakdown: {
           byStatus: incidentsByStatus.map((item) => ({
             status: item.status,
-            count: item._count._all,
+            count:
+              typeof item._count === "object" && item._count !== null
+                ? (item._count._all ?? 0)
+                : 0,
           })),
 
           byRisk: incidentsByRisk.map((item) => ({
             riskLevel: item.riskLevel,
-            count: item._count._all,
+            count:
+              typeof item._count === "object" && item._count !== null
+                ? (item._count._all ?? 0)
+                : 0,
           })),
         },
 
