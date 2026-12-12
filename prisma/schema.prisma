@@ -1,0 +1,305 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== ENUMS ====================
+
+enum Role {
+  CITIZEN
+  OFFICER
+  RESPONDER
+  ADMIN
+}
+
+enum ReportStatus {
+  SUBMITTED
+  PROCESSING
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+  DUPLICATE
+}
+
+enum IncidentStatus {
+  OPEN
+  UNDER_REVIEW
+  VERIFIED
+  RESPONSE_PLANNED
+  RESPONDING
+  ESCALATED
+  RESOLVED
+  CLOSED
+}
+
+enum RiskLevel {
+  UNKNOWN
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ResponderStatus {
+  AVAILABLE
+  ASSIGNED
+  EN_ROUTE
+  ON_SITE
+  UNAVAILABLE
+  OFF_DUTY
+}
+
+enum AssignmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EN_ROUTE
+  ON_SITE
+  COMPLETED
+  CANCELLED
+}
+
+enum AIAnalysisStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  REQUIRES_REVIEW
+}
+
+// ==================== USERS ====================
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  phone        String?  @unique
+  passwordHash String
+  role         Role     @default(CITIZEN)
+  isActive     Boolean  @default(true)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  reports          SightingReport[]
+  responderProfile ResponderProfile?
+  notifications    Notification[]
+
+  verifiedIncidents Incident[] @relation("IncidentVerifier")
+  issuedAssignments Assignment[] @relation("AssignmentIssuer")
+
+  @@index([role])
+}
+
+// ==================== SIGHTING REPORTS ====================
+
+model SightingReport {
+  id          String @id @default(uuid()) @db.Uuid
+  reporterId  String @db.Uuid
+  incidentId  String? @db.Uuid
+
+  description String
+  latitude    Float
+  longitude   Float
+  village     String?
+  district    String?
+
+  elephantCount Int?
+  imageUrl      String?
+  videoUrl      String?
+  audioUrl      String?
+
+  status     ReportStatus @default(SUBMITTED)
+  observedAt DateTime     @default(now())
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  reporter User @relation(fields: [reporterId], references: [id])
+  incident Incident? @relation(fields: [incidentId], references: [id])
+
+  analyses AIAnalysis[]
+
+  @@index([reporterId])
+  @@index([incidentId])
+  @@index([status, createdAt])
+  @@index([latitude, longitude])
+}
+
+// ==================== INCIDENTS ====================
+
+model Incident {
+  id          String @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+
+  latitude  Float
+  longitude Float
+  village   String?
+  district  String?
+
+  elephantCount Int?
+  riskLevel     RiskLevel      @default(UNKNOWN)
+  status        IncidentStatus @default(OPEN)
+
+  verifiedById String?   @db.Uuid
+  verifiedAt   DateTime?
+  resolvedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  verifiedBy User? @relation(
+    "IncidentVerifier",
+    fields: [verifiedById],
+    references: [id]
+  )
+
+  reports     SightingReport[]
+  assignments Assignment[]
+
+  @@index([status, riskLevel])
+  @@index([createdAt])
+  @@index([latitude, longitude])
+}
+
+// ==================== RESPONDERS ====================
+
+model ResponderProfile {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+
+  designation String?
+  division    String?
+  status      ResponderStatus @default(OFF_DUTY)
+
+  currentLatitude  Float?
+  currentLongitude Float?
+  lastLocationAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user        User @relation(fields: [userId], references: [id])
+  locations   ResponderLocation[]
+  assignments Assignment[]
+
+  @@index([status])
+}
+
+model ResponderLocation {
+  id          String @id @default(uuid()) @db.Uuid
+  responderId String @db.Uuid
+
+  latitude  Float
+  longitude Float
+  accuracy  Float?
+  speed     Float?
+  heading   Float?
+
+  recordedAt DateTime @default(now())
+
+  responder ResponderProfile @relation(
+    fields: [responderId],
+    references: [id]
+  )
+
+  @@index([responderId, recordedAt])
+}
+
+// ==================== ASSIGNMENTS ====================
+
+model Assignment {
+  id          String @id @default(uuid()) @db.Uuid
+  incidentId  String @db.Uuid
+  responderId String @db.Uuid
+  assignedById String @db.Uuid
+
+  instructions String?
+  status AssignmentStatus @default(PENDING)
+
+  acceptedAt  DateTime?
+  arrivedAt   DateTime?
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  incident Incident @relation(
+    fields: [incidentId],
+    references: [id]
+  )
+
+  responder ResponderProfile @relation(
+    fields: [responderId],
+    references: [id]
+  )
+
+  assignedBy User @relation(
+    "AssignmentIssuer",
+    fields: [assignedById],
+    references: [id]
+  )
+
+  @@index([incidentId, status])
+  @@index([responderId, status])
+}
+
+// ==================== AI ANALYSIS ====================
+
+model AIAnalysis {
+  id       String @id @default(uuid()) @db.Uuid
+  reportId String @db.Uuid
+
+  modelName String?
+  status AIAnalysisStatus @default(QUEUED)
+
+  elephantDetected Boolean?
+  elephantCount    Int?
+  confidence       Float?
+  riskLevel        RiskLevel?
+
+  summary     String?
+  observations Json?
+  rawResponse  Json?
+  errorMessage String?
+
+  requiresHumanVerification Boolean @default(true)
+
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+
+  report SightingReport @relation(
+    fields: [reportId],
+    references: [id]
+  )
+
+  @@index([reportId])
+  @@index([status])
+}
+
+// ==================== NOTIFICATIONS ====================
+
+model Notification {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+
+  title   String
+  message String
+  type    String
+
+  metadata Json?
+  isRead   Boolean   @default(false)
+  readAt   DateTime?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, isRead, createdAt])
+}
+
