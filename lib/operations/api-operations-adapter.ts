@@ -434,7 +434,9 @@ function mapReportToCitizenSighting(row: BackendReportRow): CitizenSighting {
     hasGpsCoordinates:
       Number.isFinite(row.latitude) && Number.isFinite(row.longitude),
     hasPhotoEvidence: Boolean(row.imageUrl),
+    photoPreviewUrl: row.imageUrl ?? undefined,
     hasVoiceEvidence: Boolean(row.audioUrl),
+    audioPreviewUrl: row.audioUrl ?? undefined,
     verificationStatus: mapReportStatusToOfficerVerification(row.status),
     citizenVerificationStatus: mapReportStatusToCitizenVerification(row.status),
     linkedIncidentId: row.incidentId ?? undefined,
@@ -936,6 +938,13 @@ export class ApiOperationsAdapter implements OperationsAdapter {
     incidentId: string;
     actor: AuthenticatedUser;
   }): Promise<OperationsServiceResult<Incident>> {
+    if (params.incidentId.startsWith(REPORT_PREFIX)) {
+      return fail(
+        "INVALID_TRANSITION",
+        "Verify the pending sighting report first so it becomes an incident before running AI Commander evaluation.",
+      );
+    }
+
     const rawDetail = await fetchJson<{ incident: BackendIncidentRow }>(
       API_ENDPOINTS.incidents.byId(params.incidentId),
     );
@@ -950,6 +959,7 @@ export class ApiOperationsAdapter implements OperationsAdapter {
 
     const commanderRes = await fetchJson<{
       status: string;
+      reason?: string;
       recommendation?: {
         situationSummary?: string;
         reasoning?: string;
@@ -983,6 +993,22 @@ export class ApiOperationsAdapter implements OperationsAdapter {
             ...mapped.evidenceAssessment,
             status: "FAILED",
             errorReason: commanderRes.error.message,
+          },
+        },
+      };
+    }
+
+    if (commanderRes.data.status === "IGNORED") {
+      return {
+        ok: true,
+        data: {
+          ...mapped,
+          evidenceAssessment: {
+            ...mapped.evidenceAssessment,
+            status: "INSUFFICIENT_EVIDENCE",
+            summary:
+              commanderRes.data.reason ??
+              "Commander deferred evaluation until this incident reaches a verifiable event state.",
           },
         },
       };

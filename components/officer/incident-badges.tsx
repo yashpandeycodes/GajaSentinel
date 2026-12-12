@@ -1,4 +1,11 @@
 import {
+  AlertCircle,
+  AlertTriangle,
+  CircleDashed,
+  OctagonAlert,
+  ShieldCheck,
+} from "lucide-react";
+import {
   INCIDENT_PRIORITY_CONFIG,
   OFFICER_VERIFICATION_CONFIG,
   OPERATIONAL_STATUS_CONFIG,
@@ -12,10 +19,20 @@ import type {
   ResponderAvailabilityStatus,
 } from "@/types";
 
+const PRIORITY_ICON_MAP = {
+  CRITICAL: OctagonAlert,
+  HIGH: AlertTriangle,
+  MODERATE: AlertCircle,
+  LOW: ShieldCheck,
+  UNASSESSED: CircleDashed,
+} as const;
+
 export function PriorityBadge({ priority }: { priority: IncidentPriority }) {
   const cfg = INCIDENT_PRIORITY_CONFIG[priority];
+  const Icon = PRIORITY_ICON_MAP[priority];
   return (
-    <StatusBadge tone={cfg.tone} showDot>
+    <StatusBadge tone={cfg.tone}>
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
       {cfg.label}
     </StatusBadge>
   );

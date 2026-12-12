@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CheckCircle2, Radio, RefreshCw, Send } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Radio,
+  RefreshCw,
+  Send,
+} from "lucide-react";
+import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useOperations } from "@/hooks/use-operations";
@@ -21,12 +29,17 @@ type PublishedAlertDto = {
 };
 
 export function OfficerAlertsView() {
-  const { incidents } = useOperations();
+  const { incidents, isDemoData } = useOperations();
   const realtime = useRealtime();
 
   const [alerts, setAlerts] = useState<PublishedAlertDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [alertsError, setAlertsError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!isDemoData);
   const [publishing, setPublishing] = useState(false);
+
+  const effectiveAlerts = isDemoData ? [] : alerts;
+  const effectiveError = isDemoData ? null : alertsError;
+  const effectiveLoading = isDemoData ? false : loading;
 
   const verifiedIncidents = incidents.filter(
     (inc) => !inc.id.startsWith("report:") && inc.verificationStatus === "VERIFIED",
@@ -51,35 +64,62 @@ export function OfficerAlertsView() {
   } | null>(null);
 
   const fetchAlertsList = useCallback(async () => {
-    const res = await fetch(API_ENDPOINTS.alerts.list, {
-      credentials: "include",
-      cache: "no-store",
-    });
-    if (!res.ok) return [] as PublishedAlertDto[];
-    const data = (await res.json()) as { alerts?: PublishedAlertDto[] };
-    return data.alerts ?? [];
+    try {
+      const res = await fetch(API_ENDPOINTS.alerts.list, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const data = (await res.json().catch(() => null)) as {
+        alerts?: PublishedAlertDto[];
+        message?: string;
+      } | null;
+      if (!res.ok) {
+        return {
+          items: [] as PublishedAlertDto[],
+          error:
+            data?.message ?? `Alerts API returned HTTP ${res.status}.`,
+        };
+      }
+      return {
+        items: data?.alerts ?? [],
+        error: null as string | null,
+      };
+    } catch (err) {
+      return {
+        items: [] as PublishedAlertDto[],
+        error:
+          err instanceof Error
+            ? err.message
+            : "Unable to reach published safety alerts API.",
+      };
+    }
   }, []);
 
   const loadAlerts = useCallback(async () => {
+    if (isDemoData) return;
     setLoading(true);
     try {
-      setAlerts(await fetchAlertsList());
+      const res = await fetchAlertsList();
+      setAlerts(res.items);
+      setAlertsError(res.error);
     } finally {
       setLoading(false);
     }
-  }, [fetchAlertsList]);
+  }, [fetchAlertsList, isDemoData]);
 
   useEffect(() => {
+    if (isDemoData) return;
     let active = true;
-    void fetchAlertsList().then((items) => {
+    void fetchAlertsList().then((res) => {
       if (!active) return;
-      setAlerts(items);
+      setAlerts(res.items);
+      setAlertsError(res.error);
       setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [fetchAlertsList]);
+  }, [fetchAlertsList, isDemoData]);
 
   const handleSelectIncident = (incidentId: string) => {
     setSelectedIncidentId(incidentId);
@@ -100,6 +140,14 @@ export function OfficerAlertsView() {
 
   const handlePublishAlert = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoData) {
+      setFeedback({
+        tone: "warning",
+        text: "Demo Mode active: publishing public village safety alerts requires an authenticated PostgreSQL Officer session.",
+      });
+      return;
+    }
+
     setPublishing(true);
     setFeedback(null);
     try {
@@ -122,7 +170,7 @@ export function OfficerAlertsView() {
 
       if (!res.ok) {
         setFeedback({
-          tone: "warning",
+          tone: "critical",
           text: data?.message ?? "Failed to publish safety alert.",
         });
         return;
@@ -133,6 +181,14 @@ export function OfficerAlertsView() {
         text: "Officer-approved safety alert saved and broadcasted to citizen rooms.",
       });
       await loadAlerts();
+    } catch (err) {
+      setFeedback({
+        tone: "critical",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Network error while publishing safety alert.",
+      });
     } finally {
       setPublishing(false);
     }
@@ -155,21 +211,26 @@ export function OfficerAlertsView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isDemoData && (
+            <SampleDataNotice label="Demo Mode · Live alert broadcast disabled" />
+          )}
           <StatusBadge
             tone={realtime.socketState === "connected" ? "success" : "neutral"}
             showDot
           >
             Socket.IO: {realtime.socketState}
           </StatusBadge>
-          <button
-            type="button"
-            onClick={() => void loadAlerts()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-secondary"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh Alerts
-          </button>
+          {!isDemoData && (
+            <button
+              type="button"
+              onClick={() => void loadAlerts()}
+              className="gs-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Refresh Alerts
+            </button>
+          )}
         </div>
       </header>
 
@@ -188,7 +249,7 @@ export function OfficerAlertsView() {
               <select
                 value={selectedIncidentId}
                 onChange={(e) => handleSelectIncident(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
               >
                 <option value="">Standalone regional advisory</option>
                 {verifiedIncidents.map((inc) => (
@@ -207,7 +268,7 @@ export function OfficerAlertsView() {
                 minLength={2}
                 value={affectedLocality}
                 onChange={(e) => setAffectedLocality(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
               />
             </label>
 
@@ -218,7 +279,7 @@ export function OfficerAlertsView() {
                 onChange={(e) =>
                   setSeverity(e.target.value as "advisory" | "warning" | "urgent")
                 }
-                className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
               >
                 <option value="advisory">Advisory</option>
                 <option value="warning">Warning</option>
@@ -235,7 +296,7 @@ export function OfficerAlertsView() {
               minLength={5}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
+              className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
             />
           </label>
 
@@ -247,7 +308,7 @@ export function OfficerAlertsView() {
               rows={3}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
+              className="gs-surface-recessed mt-1 w-full rounded-xl px-3 py-2 text-[13px] text-foreground"
             />
           </label>
 
@@ -255,15 +316,28 @@ export function OfficerAlertsView() {
             <button
               type="submit"
               disabled={publishing}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-[13px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+              className="gs-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-[13px] font-medium disabled:opacity-60"
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
               {publishing ? "Publishing..." : "Approve & Publish Alert"}
             </button>
 
             {feedback ? (
-              <div className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
-                <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+              <div
+                role="status"
+                className={`inline-flex items-center gap-1.5 text-[13px] font-medium ${
+                  feedback.tone === "success"
+                    ? "text-success"
+                    : feedback.tone === "critical"
+                      ? "text-danger"
+                      : "text-warning"
+                }`}
+              >
+                {feedback.tone === "success" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
                 <span>{feedback.text}</span>
               </div>
             ) : null}
@@ -275,20 +349,40 @@ export function OfficerAlertsView() {
         <div className="flex items-center gap-2">
           <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
           <h2 className="text-[15px] font-semibold text-foreground">
-            Active Public Citizen Advisories ({alerts.length})
+            Active Public Citizen Advisories ({effectiveAlerts.length})
           </h2>
         </div>
 
-        {loading ? (
+        {isDemoData ? (
+          <p className="text-[13px] text-text-secondary">
+            Live citizen advisories are queried from PostgreSQL in authenticated
+            deployments. Switch to Citizen Demo preview to inspect sample
+            community safety advisories.
+          </p>
+        ) : effectiveLoading ? (
           <p className="text-[13px] text-text-secondary">Loading advisories...</p>
-        ) : alerts.length === 0 ? (
+        ) : effectiveError ? (
+          <div className="gs-surface-soft rounded-xl p-3.5 space-y-2">
+            <p className="text-[13px] font-medium text-foreground">
+              Unable to load published alerts
+            </p>
+            <p className="text-[12px] text-text-secondary">{effectiveError}</p>
+            <button
+              type="button"
+              onClick={() => void loadAlerts()}
+              className="gs-btn-secondary rounded-xl px-3 py-1.5 text-[12px] font-medium"
+            >
+              Retry
+            </button>
+          </div>
+        ) : effectiveAlerts.length === 0 ? (
           <p className="text-[13px] text-text-secondary">
             No published advisories yet. Verify a sighting or publish a buffer
             alert above.
           </p>
         ) : (
           <div className="space-y-3">
-            {alerts.map((alert) => (
+            {effectiveAlerts.map((alert) => (
               <div
                 key={alert.id}
                 className="rounded-lg border border-border bg-surface-secondary/40 p-3.5 space-y-1.5"

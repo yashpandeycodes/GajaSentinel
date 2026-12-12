@@ -10,6 +10,7 @@ interface SafetyAlertCardProps {
   localityLabel: string;
   publishedLabel: string;
   guidanceHeading: string;
+  sampleTagLabel?: string;
   actionLabel?: string;
   onViewDetails?: (alert: SafetyAlert) => void;
   expanded?: boolean;
@@ -21,6 +22,7 @@ export function SafetyAlertCard({
   localityLabel,
   publishedLabel,
   guidanceHeading,
+  sampleTagLabel = "Sample alert",
   actionLabel,
   onViewDetails,
   expanded = false,
@@ -55,7 +57,7 @@ export function SafetyAlertCard({
           </StatusBadge>
           {alert.isDemo && (
             <span className="text-[11px] font-medium text-text-muted">
-              Sample alert
+              {sampleTagLabel}
             </span>
           )}
         </div>

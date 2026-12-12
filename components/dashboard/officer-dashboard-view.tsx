@@ -447,6 +447,12 @@ export function OfficerDashboardView() {
         <GeospatialMapPlaceholder
           zones={mapZones}
           responders={mapResponders}
+          liveMapHref="/officer/map"
+          resolveIncidentHref={(zoneId) =>
+            !isDemoData && incidents.some((inc) => inc.id === zoneId)
+              ? `/officer/incidents/${zoneId}`
+              : null
+          }
           subtitle={
             isDemoData
               ? "Schematic cartographic preview · Demo data"

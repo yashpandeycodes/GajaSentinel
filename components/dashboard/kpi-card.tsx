@@ -21,6 +21,7 @@ const ICON_CONTAINER_STYLES: Record<KpiMetric["tone"], string> = {
   warning: "bg-[#F8F0DF] text-warning border-[#EAD7B1]",
   success: "bg-primary-soft text-primary border-[#CADCCA]",
   info: "bg-[#E9EFF6] text-info border-[#CBD8E8]",
+  olive: "bg-[#EFF2EC] text-[#526146] border-[#D2DACB]",
   neutral: "bg-surface-secondary text-olive border-border",
 };
 

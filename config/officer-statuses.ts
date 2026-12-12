@@ -27,8 +27,8 @@ export const INCIDENT_PRIORITY_CONFIG: Record<
 > = {
   CRITICAL: { label: "Critical", tone: "critical", rank: 5 },
   HIGH: { label: "High", tone: "warning", rank: 4 },
-  MODERATE: { label: "Moderate", tone: "info", rank: 3 },
-  LOW: { label: "Low", tone: "neutral", rank: 2 },
+  MODERATE: { label: "Moderate", tone: "olive", rank: 3 },
+  LOW: { label: "Low", tone: "success", rank: 2 },
   UNASSESSED: { label: "Unassessed", tone: "neutral", rank: 1 },
 };
 
