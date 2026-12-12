@@ -215,12 +215,47 @@ describe("Member 4 AI Services, Audit, Background Queue & Auth", () => {
       },
       // 6. Incident Summarization
       {
-        headline: "Active high-risk herd near Salbari",
-        executiveSummary: "Verified incident with corroborating sightings.",
-        verifiedFacts: ["Incident inc-001 verified by officer"],
-        unverifiedClaims: ["One unverified audio note mentions 8 elephants"],
-        timelineHighlights: ["06:15 Report received"],
-        recommendedNextReviewFocus: ["Confirm bridge detour"],
+        incidentId: "inc-001",
+        shortSummary: "Active high-risk herd near Salbari.",
+        shortSummaryOdia: "ଶାଳବଣୀ ପାଖରେ ଉଚ୍ଚ-ବିପଦ ହାତୀ ଦଳ ସକ୍ରିୟ ଅଛନ୍ତି।",
+        detailedSummary: "Verified incident inc-001 with corroborating sightings.",
+        detailedSummaryOdia: "ଯାଞ୍ଚ ହୋଇଥିବା ଘଟଣା inc-001 ଏବଂ ସମ୍ପୃକ୍ତ ରିପୋର୍ଟ।",
+        confirmedFacts: [
+          {
+            statement: "Incident inc-001 verified by officer",
+            source: "EXISTING_DATABASE",
+            timestamp: "2026-12-12T07:00:00+05:30",
+          },
+        ],
+        reportedClaims: [
+          {
+            statement: "One unverified audio note mentions 8 elephants",
+            source: "AUDIO_EVIDENCE",
+            timestamp: "2026-12-12T06:45:00+05:30",
+          },
+        ],
+        uncertainties: ["Exact calf count unconfirmed"],
+        contradictions: [],
+        missingInformation: ["Responder ETA"],
+        relatedReportCount: 1,
+        elephantCountSummary: {
+          minReported: null,
+          maxReported: null,
+          verifiedCount: null,
+          explanation: "No numeric counts attached to structured report.",
+        },
+        nearbySettlementsSummary: "No backend geospatial settlement data provided.",
+        responderAssignmentSummary: "No active assignments.",
+        chronologicalTimeline: [
+          {
+            timestamp: "2026-12-12T07:00:00+05:30",
+            event: "Herd reported at Salbari",
+            category: "REPORT",
+            verified: true,
+          },
+        ],
+        operationalStatus: "VERIFIED",
+        recommendedOfficerAttention: ["Confirm bridge detour"],
         confidence: 0.9,
         advisoryOnly: true,
       },

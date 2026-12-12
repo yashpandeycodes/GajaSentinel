@@ -5,6 +5,7 @@ export * from "./response";
 export * from "./schemas/intelligence.schemas";
 export * from "./schemas/unified-extraction.schemas";
 export * from "./schemas/duplicate-screening.schemas";
+export * from "./schemas/correlation.schemas";
 export * from "./ports/ai-store.port";
 export * from "./queue/ai-job.types";
 export * from "./queue/ai-job-queue";

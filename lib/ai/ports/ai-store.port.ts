@@ -1,7 +1,12 @@
 import type {
+  CorrelationDecisionRecord,
+  CorrelationReviewStatus,
+} from "../schemas/correlation.schemas";
+import type {
   DuplicateReviewStatus,
   HybridDuplicateScreeningOutput,
 } from "../schemas/duplicate-screening.schemas";
+import type { IncidentSummaryResult } from "../schemas/intelligence.schemas";
 import type { UnifiedIncidentIntelligence } from "../schemas/unified-extraction.schemas";
 import type { AIErrorCode, AIOperationType, AIProcessingStatus } from "../types";
 
@@ -234,6 +239,114 @@ export class InMemoryDuplicateScreeningStore
       reviewedAt: params.reviewedAt,
     };
     this.records.set(params.screeningId, updated);
+    return structuredClone(updated);
+  }
+}
+
+/**
+ * Versioned persistence contract for AI Incident Summaries (supports regeneration history).
+ */
+export interface IncidentSummaryStorePort {
+  saveSummary(summary: IncidentSummaryResult): Promise<void>;
+  getLatestByIncidentId(incidentId: string): Promise<IncidentSummaryResult | null>;
+  listByIncidentId(incidentId: string): Promise<IncidentSummaryResult[]>;
+}
+
+export class InMemoryIncidentSummaryStore implements IncidentSummaryStorePort {
+  private readonly byIncident = new Map<string, IncidentSummaryResult[]>();
+
+  async saveSummary(summary: IncidentSummaryResult): Promise<void> {
+    const existing = this.byIncident.get(summary.incidentId) ?? [];
+    existing.push(structuredClone(summary));
+    this.byIncident.set(summary.incidentId, existing);
+  }
+
+  async getLatestByIncidentId(
+    incidentId: string,
+  ): Promise<IncidentSummaryResult | null> {
+    const list = this.byIncident.get(incidentId);
+    if (!list || list.length === 0) return null;
+    return structuredClone(list[list.length - 1]!);
+  }
+
+  async listByIncidentId(incidentId: string): Promise<IncidentSummaryResult[]> {
+    const list = this.byIncident.get(incidentId) ?? [];
+    return [...list].reverse().map((s) => structuredClone(s));
+  }
+}
+
+/**
+ * Separate persistence contract for Spatial-Temporal Correlation decisions.
+ * Never automatically merges `Incident` or `SightingReport` rows.
+ */
+export interface CorrelationDecisionStorePort {
+  saveDecision(record: CorrelationDecisionRecord): Promise<void>;
+  getByCorrelationId(
+    correlationId: string,
+  ): Promise<CorrelationDecisionRecord | null>;
+  listByReportId(reportId: string): Promise<CorrelationDecisionRecord[]>;
+  listByIncidentId(incidentId: string): Promise<CorrelationDecisionRecord[]>;
+  updateReview(params: {
+    correlationId: string;
+    reviewStatus: CorrelationReviewStatus;
+    reviewedByOfficerId: string;
+    reviewNotes?: string;
+    reviewedAt: string;
+  }): Promise<CorrelationDecisionRecord | null>;
+}
+
+export class InMemoryCorrelationDecisionStore
+  implements CorrelationDecisionStorePort
+{
+  private readonly records = new Map<string, CorrelationDecisionRecord>();
+
+  async saveDecision(record: CorrelationDecisionRecord): Promise<void> {
+    this.records.set(record.correlationId, structuredClone(record));
+  }
+
+  async getByCorrelationId(
+    correlationId: string,
+  ): Promise<CorrelationDecisionRecord | null> {
+    const found = this.records.get(correlationId);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listByReportId(reportId: string): Promise<CorrelationDecisionRecord[]> {
+    return Array.from(this.records.values())
+      .filter(
+        (r) =>
+          r.targetReportId === reportId || r.relatedReportIds.includes(reportId),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((r) => structuredClone(r));
+  }
+
+  async listByIncidentId(
+    incidentId: string,
+  ): Promise<CorrelationDecisionRecord[]> {
+    return Array.from(this.records.values())
+      .filter((r) => r.candidateIncidentId === incidentId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((r) => structuredClone(r));
+  }
+
+  async updateReview(params: {
+    correlationId: string;
+    reviewStatus: CorrelationReviewStatus;
+    reviewedByOfficerId: string;
+    reviewNotes?: string;
+    reviewedAt: string;
+  }): Promise<CorrelationDecisionRecord | null> {
+    const existing = this.records.get(params.correlationId);
+    if (!existing) return null;
+    const updated: CorrelationDecisionRecord = {
+      ...structuredClone(existing),
+      reviewStatus: params.reviewStatus,
+      reviewedByOfficerId: params.reviewedByOfficerId,
+      reviewNotes: params.reviewNotes,
+      reviewedAt: params.reviewedAt,
+    };
+    this.records.set(params.correlationId, updated);
     return structuredClone(updated);
   }
 }

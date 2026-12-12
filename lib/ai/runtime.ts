@@ -6,6 +6,7 @@ import {
 } from "@/lib/commander";
 import type { AIProvider } from "@/lib/commander/providers/types";
 import type { AiCommanderSpatialContract } from "@/src/contracts/ai.contract";
+import type { GeospatialRepositoryPort } from "@/src/contracts/persistence.contract";
 import { RedisManager } from "@/src/redis/redis-manager";
 import { assertServerSide } from "./config";
 import type { EvidenceAnalysisNotifier } from "./evidence/analysis-notifier";
@@ -22,7 +23,9 @@ import {
   InMemoryAIAuditStore,
   type AIAnalysisStorePort,
   type AIAuditStorePort,
+  type CorrelationDecisionStorePort,
   type DuplicateScreeningStorePort,
+  type IncidentSummaryStorePort,
   type UnifiedExtractionStorePort,
 } from "./ports/ai-store.port";
 import { InMemoryAIJobQueue, RedisAIJobQueue } from "./queue/ai-job-queue";
@@ -48,9 +51,14 @@ export interface AIRuntimeOptions {
   analysisStore?: AIAnalysisStorePort;
   extractionStore?: UnifiedExtractionStorePort;
   duplicateScreeningStore?: DuplicateScreeningStorePort;
+  summaryStore?: IncidentSummaryStorePort;
+  correlationDecisionStore?: CorrelationDecisionStorePort;
+  summaryStore?: IncidentSummaryStorePort;
+  correlationDecisionStore?: CorrelationDecisionStorePort;
   operationalData?: OperationalDataPort;
   recommendationStore?: RecommendationStorePort;
   spatialContract?: AiCommanderSpatialContract;
+  geospatialRepo?: GeospatialRepositoryPort;
   commanderProviderOverride?: AIProvider;
   jobQueue?: AIJobQueuePort;
   redisManager?: RedisManager;
@@ -139,8 +147,15 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
   const incidentCorrelation = new IncidentCorrelationService({
     ...baseDeps,
     spatialContract: options.spatialContract,
+    geospatialRepo: options.geospatialRepo,
+    decisionStore: options.correlationDecisionStore,
+    notifier: options.evidenceNotifier,
   });
-  const incidentSummarization = new IncidentSummarizationService(baseDeps);
+  const incidentSummarization = new IncidentSummarizationService({
+    ...baseDeps,
+    summaryStore: options.summaryStore,
+    spatialContract: options.spatialContract,
+  });
   const aiCommander = new AICommanderService({
     ...baseDeps,
     operationalData,

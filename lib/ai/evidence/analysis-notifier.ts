@@ -33,6 +33,20 @@ export interface VoiceAnalysisFinishedNotification {
   errorMessage?: string;
 }
 
+export interface CorrelationUpdatedNotification {
+  correlationId: string;
+  divisionId: string;
+  targetReportId: string;
+  candidateIncidentId: string | null;
+  relatedReportIds: string[];
+  correlationStatus: string;
+  reviewStatus: string;
+  centroid?: { latitude: number; longitude: number };
+  radiusMeters?: number;
+  occurredAt: string;
+  requiresOfficerReview: true;
+}
+
 export interface EvidenceAnalysisNotifier {
   notifyImageAnalysisFinished(
     event: ImageAnalysisFinishedNotification,
@@ -40,11 +54,15 @@ export interface EvidenceAnalysisNotifier {
   notifyVoiceAnalysisFinished?(
     event: VoiceAnalysisFinishedNotification,
   ): Promise<void>;
+  notifyCorrelationUpdated?(
+    event: CorrelationUpdatedNotification,
+  ): Promise<void>;
 }
 
 export class NoopEvidenceAnalysisNotifier implements EvidenceAnalysisNotifier {
   async notifyImageAnalysisFinished(): Promise<void> {}
   async notifyVoiceAnalysisFinished(): Promise<void> {}
+  async notifyCorrelationUpdated(): Promise<void> {}
 }
 
 /**
@@ -137,6 +155,47 @@ export class SocketBroadcasterAnalysisNotifier implements EvidenceAnalysisNotifi
         detectedLanguage: event.detectedLanguage ?? null,
         speechDetected: event.speechDetected ?? null,
         requiresHumanVerification: true,
+      },
+    });
+  }
+
+  async notifyCorrelationUpdated(
+    event: CorrelationUpdatedNotification,
+  ): Promise<void> {
+    if (event.centroid && event.radiusMeters !== undefined) {
+      await this.broadcaster.broadcastIncidentClusterUpdated({
+        eventId: `ai-corr-${crypto.randomUUID()}`,
+        timestamp: event.occurredAt,
+        clusterId: event.correlationId,
+        divisionId: event.divisionId,
+        status: event.reviewStatus === "CONFIRMED_MATCH" ? "corroborated" : "advisory",
+        centroid: event.centroid,
+        radiusMeters: event.radiusMeters,
+        incidentCount: event.relatedReportIds.length + 1,
+        verifiedCount: event.reviewStatus === "CONFIRMED_MATCH" ? 1 : 0,
+        incidentIds: event.candidateIncidentId ? [event.candidateIncidentId] : [],
+        advisoryNote: `AI spatial-temporal correlation (${event.correlationStatus}, review=${event.reviewStatus}) requires officer review.`,
+      });
+    }
+
+    await this.broadcaster.broadcastNotification({
+      eventId: `ai-corr-notif-${crypto.randomUUID()}`,
+      timestamp: event.occurredAt,
+      notificationId: `notif-${crypto.randomUUID()}`,
+      divisionId: event.divisionId,
+      category: "incident",
+      severity: event.correlationStatus === "strong_candidate_match" ? "warning" : "info",
+      title: "AI spatial-temporal correlation candidate updated",
+      body: `Report ${event.targetReportId} correlation status: ${event.correlationStatus} (${event.reviewStatus}).`,
+      metadata: {
+        type: "AI_CORRELATION_UPDATED",
+        correlationId: event.correlationId,
+        targetReportId: event.targetReportId,
+        candidateIncidentId: event.candidateIncidentId,
+        relatedReportIds: event.relatedReportIds,
+        correlationStatus: event.correlationStatus,
+        reviewStatus: event.reviewStatus,
+        requiresOfficerReview: true,
       },
     });
   }

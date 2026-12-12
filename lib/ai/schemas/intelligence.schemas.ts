@@ -263,35 +263,161 @@ export const IncidentSummarizationInputSchema = z.object({
   incidentId: NonEmptyIdSchema,
   title: NonEmptyTextSchema,
   status: NonEmptyTextSchema,
+  verificationStatus: z.string().trim().optional(),
   riskLevel: RiskTierSchema,
   verified: z.boolean(),
+  verifiedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  verifiedByName: z.string().trim().optional(),
+  elephantCountVerified: z.number().int().min(0).max(500).nullable().optional(),
   location: CoordinatesSchema,
   village: z.string().trim().optional(),
   district: z.string().trim().optional(),
+  triggerReason: z
+    .enum([
+      "INITIAL",
+      "REPORT_ADDED",
+      "VERIFICATION_UPDATED",
+      "ASSIGNMENT_UPDATED",
+      "RISK_UPDATED",
+      "MANUAL_REGENERATION",
+    ])
+    .default("INITIAL"),
   reports: z.array(
     z.object({
       reportId: NonEmptyIdSchema,
       description: NonEmptyTextSchema,
       status: NonEmptyTextSchema,
       observedAt: z.string().datetime({ offset: true }),
-      elephantCount: z.number().int().min(0).nullable().optional(),
+      elephantCount: z.number().int().min(0).max(500).nullable().optional(),
+      sourceType: z.string().trim().optional(),
     }),
   ),
+  unifiedExtractions: z
+    .array(
+      z.object({
+        extractionId: NonEmptyIdSchema,
+        summary: NonEmptyTextSchema,
+        contradictions: z.array(NonEmptyTextSchema).default([]),
+        missingInformation: z.array(NonEmptyTextSchema).default([]),
+      }),
+    )
+    .default([]),
+  imageAnalyses: z
+    .array(
+      z.object({
+        evidenceId: NonEmptyIdSchema.optional(),
+        possibleElephantPresent: z.boolean().nullable().optional(),
+        approximateCount: z.number().int().min(0).nullable().optional(),
+        qualityRating: z.string().trim().optional(),
+        summary: NonEmptyTextSchema,
+        observedAt: z.string().datetime({ offset: true }).optional(),
+      }),
+    )
+    .default([]),
+  voiceTranscripts: z
+    .array(
+      z.object({
+        evidenceId: NonEmptyIdSchema.optional(),
+        detectedLanguage: z.string().trim().optional(),
+        originalTranscript: z.string().trim().nullable().optional(),
+        translatedTranscript: z.string().trim().nullable().optional(),
+        reportedCount: z.number().int().min(0).nullable().optional(),
+        observedAt: z.string().datetime({ offset: true }).optional(),
+      }),
+    )
+    .default([]),
+  nearbySettlements: z
+    .array(
+      z.object({
+        villageId: NonEmptyIdSchema,
+        name: NonEmptyTextSchema,
+        distanceMeters: z.number().nonnegative().optional(),
+        population: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .default([]),
+  assignments: z
+    .array(
+      z.object({
+        assignmentId: NonEmptyIdSchema,
+        responderName: NonEmptyTextSchema,
+        status: NonEmptyTextSchema,
+        updatedAt: z.string().datetime({ offset: true }).optional(),
+      }),
+    )
+    .default([]),
+  historicalEvents: z
+    .array(
+      z.object({
+        timestamp: z.string().datetime({ offset: true }),
+        event: NonEmptyTextSchema,
+        category: z.string().trim().default("EVENT"),
+        verified: z.boolean().default(false),
+      }),
+    )
+    .default([]),
   timelineNotes: z.array(NonEmptyTextSchema).default([]),
 });
 export type IncidentSummarizationInput = z.infer<typeof IncidentSummarizationInputSchema>;
 
-export const IncidentSummaryResultSchema = z.object({
-  headline: NonEmptyTextSchema,
-  executiveSummary: NonEmptyTextSchema,
-  verifiedFacts: z.array(NonEmptyTextSchema),
-  unverifiedClaims: z.array(NonEmptyTextSchema),
-  timelineHighlights: z.array(NonEmptyTextSchema),
-  recommendedNextReviewFocus: z.array(NonEmptyTextSchema),
+export const IncidentSummaryModelOutputSchema = z.object({
+  incidentId: NonEmptyIdSchema,
+  shortSummary: NonEmptyTextSchema,
+  shortSummaryOdia: NonEmptyTextSchema,
+  detailedSummary: NonEmptyTextSchema,
+  detailedSummaryOdia: NonEmptyTextSchema,
+  confirmedFacts: z.array(
+    z.object({
+      statement: NonEmptyTextSchema,
+      source: NonEmptyTextSchema,
+      timestamp: z.string().trim().nullable().optional(),
+    }),
+  ),
+  reportedClaims: z.array(
+    z.object({
+      statement: NonEmptyTextSchema,
+      source: NonEmptyTextSchema,
+      timestamp: z.string().trim().nullable().optional(),
+    }),
+  ),
+  uncertainties: z.array(NonEmptyTextSchema),
+  contradictions: z.array(NonEmptyTextSchema),
+  missingInformation: z.array(NonEmptyTextSchema),
+  relatedReportCount: z.number().int().nonnegative(),
+  elephantCountSummary: z.object({
+    minReported: z.number().int().nonnegative().nullable(),
+    maxReported: z.number().int().nonnegative().nullable(),
+    verifiedCount: z.number().int().nonnegative().nullable(),
+    explanation: NonEmptyTextSchema,
+  }),
+  nearbySettlementsSummary: NonEmptyTextSchema,
+  responderAssignmentSummary: NonEmptyTextSchema,
+  chronologicalTimeline: z.array(
+    z.object({
+      timestamp: NonEmptyTextSchema,
+      event: NonEmptyTextSchema,
+      category: NonEmptyTextSchema,
+      verified: z.boolean(),
+    }),
+  ),
+  operationalStatus: NonEmptyTextSchema,
+  recommendedOfficerAttention: z.array(NonEmptyTextSchema),
   confidence: z.number().min(0).max(1),
   advisoryOnly: z.literal(true).default(true),
 });
-export type IncidentSummaryResult = z.infer<typeof IncidentSummaryResultSchema>;
+
+export type IncidentSummaryModelOutput = z.infer<
+  typeof IncidentSummaryModelOutputSchema
+>;
+
+export interface IncidentSummaryResult extends IncidentSummaryModelOutput {
+  summaryId: string;
+  version: number;
+  triggerReason: string;
+  modelName: string;
+  promptVersion: string;
+  generatedAt: string;
+}
 
 // 7. AI Planning
 export const AIPlanningInputSchema = z.object({
