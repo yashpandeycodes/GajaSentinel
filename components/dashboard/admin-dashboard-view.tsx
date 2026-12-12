@@ -119,7 +119,7 @@ export function AdminDashboardView() {
             isolation active ({realtime.socketState}).
           </p>
           <span className="inline-block text-[12px] text-text-muted">
-            Realtime server: {realtimeHealthy ? "Connected (port 4000)" : "Standby"}
+            Realtime server: {realtimeHealthy ? "Connected" : "Standby"}
           </span>
         </SurfaceCard>
 
