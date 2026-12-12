@@ -11,7 +11,7 @@ export function CorridorAdvisoryStrip({
   advisories,
 }: CorridorAdvisoryStripProps) {
   return (
-    <SurfaceCard elevation="raised" padding="md" className="flex flex-col h-full">
+    <SurfaceCard elevation="raised" padding="md" className="flex flex-col">
       <SectionHeader
         title="Corridor Intelligence Advisories"
         subtitle="Advisory pipeline placeholder · Automated scoring deferred"
