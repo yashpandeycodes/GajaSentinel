@@ -1,0 +1,240 @@
+import type {
+  DuplicateReviewStatus,
+  HybridDuplicateScreeningOutput,
+} from "../schemas/duplicate-screening.schemas";
+import type { UnifiedIncidentIntelligence } from "../schemas/unified-extraction.schemas";
+import type { AIErrorCode, AIOperationType, AIProcessingStatus } from "../types";
+
+export interface AIAuditRecord {
+  auditId: string;
+  requestId: string;
+  operation: AIOperationType;
+  status: AIProcessingStatus;
+  model: string;
+  processingTime: number;
+  success: boolean;
+  errorCode?: AIErrorCode;
+  errorMessage?: string;
+  actorUserId?: string;
+  actorRole?: string;
+  reportId?: string;
+  incidentId?: string;
+  divisionId?: string;
+  advisoryOnly: true;
+  requiresHumanApproval: boolean;
+  outputSummary?: string;
+  createdAt: string;
+}
+
+export interface AIAnalysisRecordInput {
+  reportId: string;
+  modelName: string;
+  status: AIProcessingStatus;
+  elephantDetected?: boolean | null;
+  elephantCount?: number | null;
+  confidence?: number | null;
+  riskLevel?: "UNKNOWN" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | null;
+  summary?: string | null;
+  observations?: Record<string, unknown> | unknown[] | null;
+  rawResponse?: Record<string, unknown> | null;
+  errorMessage?: string | null;
+  requiresHumanVerification: true;
+  completedAt?: Date | null;
+}
+
+export interface AIAnalysisRecord extends AIAnalysisRecordInput {
+  id: string;
+  createdAt: Date;
+}
+
+/**
+ * Dedicated write port for AI audit logs. Strictly separated from verified incident tables.
+ */
+export interface AIAuditStorePort {
+  record(entry: AIAuditRecord): Promise<void>;
+  listByRequestId(requestId: string): Promise<AIAuditRecord[]>;
+  listRecent(limit?: number): Promise<AIAuditRecord[]>;
+}
+
+/**
+ * Dedicated write port for AI analysis records (e.g., Prisma `AIAnalysis` table).
+ * Never mutates `SightingReport`, `Incident`, `Assignment`, or `Notification`.
+ */
+export interface AIAnalysisStorePort {
+  saveAnalysis(input: AIAnalysisRecordInput): Promise<AIAnalysisRecord>;
+  listByReportId(reportId: string): Promise<AIAnalysisRecord[]>;
+}
+
+export class InMemoryAIAuditStore implements AIAuditStorePort {
+  private readonly records: AIAuditRecord[] = [];
+
+  async record(entry: AIAuditRecord): Promise<void> {
+    this.records.push(structuredClone(entry));
+    if (this.records.length > 1000) {
+      this.records.shift();
+    }
+  }
+
+  async listByRequestId(requestId: string): Promise<AIAuditRecord[]> {
+    return this.records
+      .filter((r) => r.requestId === requestId)
+      .map((r) => structuredClone(r));
+  }
+
+  async listRecent(limit = 50): Promise<AIAuditRecord[]> {
+    return this.records
+      .slice(-Math.max(1, limit))
+      .reverse()
+      .map((r) => structuredClone(r));
+  }
+}
+
+export class InMemoryAIAnalysisStore implements AIAnalysisStorePort {
+  private readonly records: AIAnalysisRecord[] = [];
+  private seq = 0;
+
+  async saveAnalysis(input: AIAnalysisRecordInput): Promise<AIAnalysisRecord> {
+    if (input.requiresHumanVerification !== true) {
+      throw new Error("AIAnalysis records must enforce requiresHumanVerification=true.");
+    }
+    this.seq += 1;
+    const saved: AIAnalysisRecord = {
+      ...structuredClone(input),
+      id: `aia-mem-${this.seq}`,
+      createdAt: new Date(),
+    };
+    this.records.push(saved);
+    return structuredClone(saved);
+  }
+
+  async listByReportId(reportId: string): Promise<AIAnalysisRecord[]> {
+    return this.records
+      .filter((r) => r.reportId === reportId)
+      .map((r) => structuredClone(r));
+  }
+}
+
+/**
+ * Separate persistence contract for Unified Multimodal Incident Intelligence objects.
+ * Never alters original `SightingReport` or verified `Incident` records.
+ */
+export interface UnifiedExtractionStorePort {
+  saveExtraction(record: UnifiedIncidentIntelligence): Promise<void>;
+  getByExtractionId(
+    extractionId: string,
+  ): Promise<UnifiedIncidentIntelligence | null>;
+  listByReportId(reportId: string): Promise<UnifiedIncidentIntelligence[]>;
+  listByIncidentId(incidentId: string): Promise<UnifiedIncidentIntelligence[]>;
+}
+
+export class InMemoryUnifiedExtractionStore
+  implements UnifiedExtractionStorePort
+{
+  private readonly records = new Map<string, UnifiedIncidentIntelligence>();
+
+  async saveExtraction(record: UnifiedIncidentIntelligence): Promise<void> {
+    this.records.set(record.extractionId, structuredClone(record));
+  }
+
+  async getByExtractionId(
+    extractionId: string,
+  ): Promise<UnifiedIncidentIntelligence | null> {
+    const found = this.records.get(extractionId);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listByReportId(
+    reportId: string,
+  ): Promise<UnifiedIncidentIntelligence[]> {
+    return Array.from(this.records.values())
+      .filter((r) => r.reportId === reportId)
+      .sort((a, b) => b.extractedAt.localeCompare(a.extractedAt))
+      .map((r) => structuredClone(r));
+  }
+
+  async listByIncidentId(
+    incidentId: string,
+  ): Promise<UnifiedIncidentIntelligence[]> {
+    return Array.from(this.records.values())
+      .filter((r) => r.incidentId === incidentId)
+      .sort((a, b) => b.extractedAt.localeCompare(a.extractedAt))
+      .map((r) => structuredClone(r));
+  }
+}
+
+/**
+ * Persistence contract for Hybrid Duplicate Screening results & officer review decisions.
+ */
+export interface DuplicateScreeningStorePort {
+  saveScreening(record: HybridDuplicateScreeningOutput): Promise<void>;
+  getByScreeningId(
+    screeningId: string,
+  ): Promise<HybridDuplicateScreeningOutput | null>;
+  listByReportId(reportId: string): Promise<HybridDuplicateScreeningOutput[]>;
+  listByEvidenceId(
+    evidenceId: string,
+  ): Promise<HybridDuplicateScreeningOutput[]>;
+  updateReview(params: {
+    screeningId: string;
+    reviewStatus: DuplicateReviewStatus;
+    reviewedByOfficerId: string;
+    reviewNotes?: string;
+    reviewedAt: string;
+  }): Promise<HybridDuplicateScreeningOutput | null>;
+}
+
+export class InMemoryDuplicateScreeningStore
+  implements DuplicateScreeningStorePort
+{
+  private readonly records = new Map<string, HybridDuplicateScreeningOutput>();
+
+  async saveScreening(record: HybridDuplicateScreeningOutput): Promise<void> {
+    this.records.set(record.screeningId, structuredClone(record));
+  }
+
+  async getByScreeningId(
+    screeningId: string,
+  ): Promise<HybridDuplicateScreeningOutput | null> {
+    const found = this.records.get(screeningId);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listByReportId(
+    reportId: string,
+  ): Promise<HybridDuplicateScreeningOutput[]> {
+    return Array.from(this.records.values())
+      .filter((r) => r.reportId === reportId)
+      .sort((a, b) => b.screenedAt.localeCompare(a.screenedAt))
+      .map((r) => structuredClone(r));
+  }
+
+  async listByEvidenceId(
+    evidenceId: string,
+  ): Promise<HybridDuplicateScreeningOutput[]> {
+    return Array.from(this.records.values())
+      .filter((r) => r.targetEvidenceId === evidenceId)
+      .sort((a, b) => b.screenedAt.localeCompare(a.screenedAt))
+      .map((r) => structuredClone(r));
+  }
+
+  async updateReview(params: {
+    screeningId: string;
+    reviewStatus: DuplicateReviewStatus;
+    reviewedByOfficerId: string;
+    reviewNotes?: string;
+    reviewedAt: string;
+  }): Promise<HybridDuplicateScreeningOutput | null> {
+    const existing = this.records.get(params.screeningId);
+    if (!existing) return null;
+    const updated: HybridDuplicateScreeningOutput = {
+      ...structuredClone(existing),
+      reviewStatus: params.reviewStatus,
+      reviewedByOfficerId: params.reviewedByOfficerId,
+      reviewNotes: params.reviewNotes,
+      reviewedAt: params.reviewedAt,
+    };
+    this.records.set(params.screeningId, updated);
+    return structuredClone(updated);
+  }
+}
+
