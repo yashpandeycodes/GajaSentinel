@@ -1,18 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import {
-  Compass,
-  Layers,
-  LocateFixed,
-  MapPin,
-  Minus,
-  Plus,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import { Compass, LocateFixed, MapPin } from "lucide-react";
+import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import { SectionHeader } from "@/components/shared/section-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
-import { useTheme } from "@/providers/theme-provider";
 import type { MapResponderMarker, MapZonePlaceholder } from "@/types";
 
 interface GeospatialMapPlaceholderProps {
@@ -26,49 +19,113 @@ type LayerOverlayMode = "all" | "incidents" | "responders";
 const RISK_STYLE: Record<
   MapZonePlaceholder["riskLevel"],
   {
-    pinBg: string;
-    haloBg: string;
     label: string;
     tone: "critical" | "warning" | "info";
+    leafletRisk: "CRITICAL" | "HIGH" | "MODERATE";
   }
 > = {
   critical: {
-    pinBg: "bg-danger text-white border-[#A43232]",
-    haloBg: "bg-danger/12 border-danger/35",
     label: "Critical Exposure",
     tone: "critical",
+    leafletRisk: "CRITICAL",
   },
   elevated: {
-    pinBg: "bg-warning text-white border-[#946016]",
-    haloBg: "bg-warning/12 border-warning/35",
     label: "Elevated Watch",
     tone: "warning",
+    leafletRisk: "HIGH",
   },
   monitored: {
-    pinBg: "bg-info text-white border-[#34557E]",
-    haloBg: "bg-info/10 border-info/30",
     label: "Monitored Sector",
     tone: "info",
+    leafletRisk: "MODERATE",
   },
 };
+
+function gridToOdishaCoords(pos: { topPercent: number; leftPercent: number }): {
+  lat: number;
+  lng: number;
+} {
+  // Map 0..100% schematic grid onto central Odisha corridor (20.1°–21.6°N, 84.3°–86.1°E)
+  const lat = Number((21.6 - (pos.topPercent / 100) * 1.5).toFixed(4));
+  const lng = Number((84.3 + (pos.leftPercent / 100) * 1.8).toFixed(4));
+  return { lat, lng };
+}
 
 export function GeospatialMapPlaceholder({
   zones,
   responders = [],
-  subtitle = "Schematic cartographic preview · GIS engine offline",
+  subtitle = "Interactive Odisha corridor map · OpenStreetMap",
 }: GeospatialMapPlaceholderProps) {
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     zones[1]?.id ?? zones[0]?.id ?? "",
   );
   const [layerMode, setLayerMode] = useState<LayerOverlayMode>("all");
+  const [focusTarget, setFocusTarget] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+  } | null>(null);
 
   const selectedZone =
     zones.find((zone) => zone.id === selectedZoneId) ?? zones[0] ?? null;
 
   const showIncidents = layerMode === "all" || layerMode === "incidents";
   const showResponders = layerMode === "all" || layerMode === "responders";
+
+  const incidentPins = useMemo(() => {
+    if (!showIncidents) return [];
+    return zones.map((zone) => {
+      const coords = gridToOdishaCoords(zone.gridPosition);
+      return {
+        id: zone.id,
+        lat: coords.lat,
+        lng: coords.lng,
+        label: zone.code,
+        riskLevel: RISK_STYLE[zone.riskLevel].leafletRisk,
+        selected: selectedZone?.id === zone.id,
+        onClick: () => {
+          setSelectedZoneId(zone.id);
+          setFocusTarget({ lat: coords.lat, lng: coords.lng, zoom: 10 });
+        },
+      };
+    });
+  }, [showIncidents, zones, selectedZone?.id]);
+
+  const responderPins = useMemo(() => {
+    if (!showResponders) return [];
+    return responders.map((unit) => {
+      const coords = gridToOdishaCoords(unit.gridPosition);
+      return {
+        id: unit.id,
+        lat: coords.lat,
+        lng: coords.lng,
+        label: unit.callsign,
+        isLive: unit.status === "on-scene" || unit.status === "en-route",
+      };
+    });
+  }, [showResponders, responders]);
+
+  const geofences = useMemo(() => {
+    if (!showIncidents) return [];
+    return zones.map((zone) => {
+      const coords = gridToOdishaCoords(zone.gridPosition);
+      return {
+        id: `gf-${zone.id}`,
+        lat: coords.lat,
+        lng: coords.lng,
+        name: zone.name,
+        radiusMeters: zone.riskLevel === "critical" ? 6500 : 4200,
+      };
+    });
+  }, [showIncidents, zones]);
+
+  const handleFocusPrimary = () => {
+    const primary = zones[1] ?? zones[0];
+    if (!primary) return;
+    setSelectedZoneId(primary.id);
+    const coords = gridToOdishaCoords(primary.gridPosition);
+    setFocusTarget({ lat: coords.lat, lng: coords.lng, zoom: 10 });
+  };
 
   return (
     <SurfaceCard
@@ -82,7 +139,7 @@ export function GeospatialMapPlaceholder({
         action={
           <div
             role="group"
-            aria-label="Schematic layer visibility"
+            aria-label="Map layer visibility"
             className="gs-surface-recessed inline-flex items-center gap-1 rounded-xl p-1"
           >
             {(
@@ -112,282 +169,38 @@ export function GeospatialMapPlaceholder({
         }
       />
 
-      {/* Light Cartographic Schematic Viewport */}
-      <div className="relative h-[360px] sm:h-[420px] w-full overflow-hidden rounded-xl border border-border bg-[#F1F2EC]">
-        {/* Light GIS Vector Cartography (Land, Forest Reserves, Water Body, Roads) */}
-        <svg
-          viewBox="0 0 900 460"
-          preserveAspectRatio="xMidYMid slice"
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full"
-        >
-          {/* Base Land */}
-          <rect width="900" height="460" fill={isDark ? "#191B1F" : "#F2F3EE"} />
+      {/* Interactive Leaflet Map Canvas */}
+      <div className="relative">
+        <OdishaLeafletMap
+          heightClass="h-[340px]"
+          center={[20.84, 85.11]}
+          zoom={9}
+          incidents={incidentPins}
+          responders={responderPins}
+          geofences={geofences}
+          focusTarget={focusTarget}
+        />
 
-          {/* Subtle Terrain Contours */}
-          <path
-            d="M-20 120 Q 180 90 340 140 T 680 110 T 930 150"
-            fill="none"
-            stroke={isDark ? "#23272D" : "#E5E8E0"}
-            strokeWidth="1.5"
-          />
-          <path
-            d="M-20 340 Q 210 300 410 350 T 760 315 T 930 340"
-            fill="none"
-            stroke={isDark ? "#23272D" : "#E5E8E0"}
-            strokeWidth="1.5"
-          />
-
-          {/* Muted Sage Forest Reserve Regions */}
-          <path
-            d="M35 35 C 150 20, 275 45, 345 110 C 405 165, 385 255, 310 295 C 220 340, 95 315, 45 235 C 10 175, 0 80, 35 35 Z"
-            fill={isDark ? "#1E2B24" : "#DCE7DD"}
-            stroke={isDark ? "#2C3E34" : "#C9DACB"}
-            strokeWidth="1.2"
-          />
-          <path
-            d="M490 45 C 625 25, 780 40, 855 115 C 895 155, 880 250, 815 290 C 735 335, 610 315, 535 250 C 460 185, 435 90, 490 45 Z"
-            fill={isDark ? "#1E2B24" : "#DCE7DD"}
-            stroke={isDark ? "#2C3E34" : "#C9DACB"}
-            strokeWidth="1.2"
-          />
-          <path
-            d="M275 305 C 365 270, 505 280, 575 335 C 620 370, 595 435, 515 445 C 425 455, 295 435, 250 385 C 225 355, 235 320, 275 305 Z"
-            fill={isDark ? "#1C2621" : "#E3ECE2"}
-            stroke={isDark ? "#2A3A31" : "#CFDDCF"}
-            strokeWidth="1.2"
-          />
-
-          {/* Soft Blue Water Body & River */}
-          <path
-            d="M-20 275 C 120 265, 210 215, 335 225 C 460 235, 515 170, 645 175 C 760 180, 825 230, 925 215"
-            fill="none"
-            stroke={isDark ? "#1B2C3B" : "#C8DCEB"}
-            strokeWidth="20"
-            strokeLinecap="round"
-          />
-          <path
-            d="M-20 275 C 120 265, 210 215, 335 225 C 460 235, 515 170, 645 175 C 760 180, 825 230, 925 215"
-            fill="none"
-            stroke={isDark ? "#223648" : "#D6E6F2"}
-            strokeWidth="14"
-            strokeLinecap="round"
-          />
-          {/* Waterhole / Reservoir */}
-          <ellipse
-            cx="405"
-            cy="345"
-            rx="42"
-            ry="22"
-            fill={isDark ? "#203344" : "#D4E4F0"}
-            stroke={isDark ? "#2D475E" : "#B9CFE0"}
-            strokeWidth="1.2"
-          />
-
-          {/* Subtle Grey Roads & Patrol Tracks */}
-          <path
-            d="M0 95 L 360 142 L 620 120 L 900 168"
-            fill="none"
-            stroke={isDark ? "#2A2F36" : "#FFFFFF"}
-            strokeWidth="5"
-          />
-          <path
-            d="M0 95 L 360 142 L 620 120 L 900 168"
-            fill="none"
-            stroke={isDark ? "#141619" : "#D3D8D0"}
-            strokeWidth="1.5"
-          />
-          <path
-            d="M285 0 L 345 140 L 460 295 L 555 460"
-            fill="none"
-            stroke={isDark ? "#2A2F36" : "#FFFFFF"}
-            strokeWidth="4.5"
-          />
-          <path
-            d="M285 0 L 345 140 L 460 295 L 555 460"
-            fill="none"
-            stroke={isDark ? "#141619" : "#D3D8D0"}
-            strokeWidth="1.25"
-          />
-          {/* Dashed Forest Patrol Track */}
-          <path
-            d="M175 185 C 275 190, 415 185, 560 215 C 660 235, 740 275, 815 320"
-            fill="none"
-            stroke={isDark ? "#526458" : "#9BA89E"}
-            strokeWidth="1.5"
-            strokeDasharray="5 5"
-          />
-
-          {/* Restrained Geographic Labels */}
-          <text
-            x="115"
-            y="165"
-            fill={isDark ? "#8BA391" : "#5D7060"}
-            fontSize="11"
-            fontWeight="500"
-            letterSpacing="0.02em"
-          >
-            North Corridor Reserve
-          </text>
-          <text
-            x="635"
-            y="120"
-            fill={isDark ? "#8BA391" : "#5D7060"}
-            fontSize="11"
-            fontWeight="500"
-            letterSpacing="0.02em"
-          >
-            East Basin Forest
-          </text>
-          <text
-            x="345"
-            y="392"
-            fill={isDark ? "#8BA391" : "#5D7060"}
-            fontSize="11"
-            fontWeight="500"
-            letterSpacing="0.02em"
-          >
-            Teak Ridge Reserve
-          </text>
-          <text
-            x="235"
-            y="245"
-            fill={isDark ? "#749BC2" : "#4B6E8C"}
-            fontSize="10"
-            fontWeight="500"
-          >
-            Mahanadi Tributary
-          </text>
-          <text
-            x="665"
-            y="348"
-            fill={isDark ? "#868E96" : "#6E7870"}
-            fontSize="10"
-            fontWeight="500"
-          >
-            Settlement Cluster 3
-          </text>
-        </svg>
-
-        {/* Top-left Schematic Indicator */}
-        <div className="gs-floating absolute left-3.5 top-3.5 z-10 flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] font-medium text-text-secondary">
+        <div className="gs-floating pointer-events-none absolute left-14 top-3 z-[400] hidden sm:flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] font-medium text-text-secondary">
           <Compass className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-          <span>Schematic preview</span>
+          <span>Odisha Sector</span>
           <span className="text-border">|</span>
           <span className="font-mono text-text-muted gs-tabular">
             20.84° N, 85.11° E
           </span>
         </div>
 
-        {/* Floating White Neumorphic Map Controls */}
-        <div
-          className="absolute right-3.5 top-3.5 z-10 flex flex-col gap-1.5"
-          aria-label="Schematic map controls"
+        <button
+          type="button"
+          onClick={handleFocusPrimary}
+          title="Focus primary incident sector"
+          aria-label="Focus primary incident sector"
+          className="gs-floating absolute right-3 top-3 z-[400] flex h-8 w-8 items-center justify-center rounded-xl text-primary"
         >
-          <button
-            type="button"
-            onClick={() =>
-              setLayerMode((prev) =>
-                prev === "all"
-                  ? "incidents"
-                  : prev === "incidents"
-                    ? "responders"
-                    : "all",
-              )
-            }
-            title="Cycle schematic layers"
-            aria-label="Cycle schematic layers"
-            className="gs-floating flex h-8 w-8 items-center justify-center rounded-xl text-foreground"
-          >
-            <Layers className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            title="Zoom controls available after GIS engine integration"
-            className="gs-floating flex h-8 w-8 items-center justify-center rounded-xl text-text-muted opacity-75 cursor-not-allowed"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            title="Zoom controls available after GIS engine integration"
-            className="gs-floating flex h-8 w-8 items-center justify-center rounded-xl text-text-muted opacity-75 cursor-not-allowed"
-          >
-            <Minus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedZoneId(zones[1]?.id ?? zones[0]?.id ?? "")}
-            title="Focus primary incident sector"
-            aria-label="Focus primary incident sector"
-            className="gs-floating flex h-8 w-8 items-center justify-center rounded-xl text-primary"
-          >
-            <LocateFixed className="h-4 w-4" />
-          </button>
-        </div>
+          <LocateFixed className="h-4 w-4" />
+        </button>
 
-        {/* Translucent Exposure Zones & Incident Markers */}
-        {showIncidents &&
-          zones.map((zone) => {
-            const style = RISK_STYLE[zone.riskLevel];
-            const isSelected = selectedZone?.id === zone.id;
-            return (
-              <div
-                key={zone.id}
-                style={{
-                  top: `${zone.gridPosition.topPercent}%`,
-                  left: `${zone.gridPosition.leftPercent}%`,
-                }}
-                className="absolute -translate-x-1/2 -translate-y-1/2"
-              >
-                {/* Translucent Exposure Ring */}
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border ${style.haloBg} ${
-                    zone.riskLevel === "critical" ? "h-24 w-24" : "h-16 w-16"
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setSelectedZoneId(zone.id)}
-                  className={`relative z-10 flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium shadow-floating transition-transform ${style.pinBg} ${
-                    isSelected
-                      ? "ring-2 ring-surface ring-offset-2 ring-offset-foreground/20 scale-[1.04]"
-                      : "hover:scale-[1.02]"
-                  }`}
-                >
-                  <span className="font-mono">{zone.code}</span>
-                </button>
-              </div>
-            );
-          })}
-
-        {/* Forest-Green Responder Markers */}
-        {showResponders &&
-          responders.map((unit) => (
-            <div
-              key={unit.id}
-              style={{
-                top: `${unit.gridPosition.topPercent}%`,
-                left: `${unit.gridPosition.leftPercent}%`,
-              }}
-              title={`${unit.callsign} · ${unit.sector} (${unit.status})`}
-              className="absolute -translate-x-1/2 -translate-y-1/2 z-10 flex items-center gap-1 rounded-lg bg-primary px-2 py-0.5 text-[11px] font-medium text-white border border-primary-hover shadow-floating"
-            >
-              <span
-                className="h-1.5 w-1.5 rounded-full bg-[#BFE2CA]"
-                aria-hidden="true"
-              />
-              <span className="font-mono">{unit.callsign}</span>
-            </div>
-          ))}
-
-        {/* Bottom-left Compact Cartographic Legend */}
-        <div className="gs-floating absolute bottom-3.5 left-3.5 z-10 hidden sm:flex items-center gap-3.5 rounded-xl px-3 py-1.5 text-[11px] font-medium text-text-secondary">
+        <div className="gs-floating pointer-events-none absolute bottom-3 left-3 z-[400] hidden sm:flex items-center gap-3.5 rounded-xl px-3 py-1.5 text-[11px] font-medium text-text-secondary">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-danger" />
             Critical incident

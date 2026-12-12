@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   Compass,
   Layers,
   MapPin,
@@ -11,6 +10,7 @@ import {
   Radio,
   RefreshCw,
 } from "lucide-react";
+import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useOperations } from "@/hooks/use-operations";
@@ -59,29 +59,6 @@ type SnapshotGeofence = {
 };
 
 type LayerFilter = "all" | "incidents" | "responders" | "obstructions";
-
-const ODISHA_BOUNDS = {
-  minLat: 19.0,
-  maxLat: 22.6,
-  minLng: 82.0,
-  maxLng: 87.6,
-};
-
-function projectToPercent(lat: number, lng: number) {
-  const x =
-    ((lng - ODISHA_BOUNDS.minLng) /
-      (ODISHA_BOUNDS.maxLng - ODISHA_BOUNDS.minLng)) *
-    100;
-  const y =
-    ((ODISHA_BOUNDS.maxLat - lat) /
-      (ODISHA_BOUNDS.maxLat - ODISHA_BOUNDS.minLat)) *
-    100;
-
-  return {
-    leftPercent: Math.min(94, Math.max(6, x)),
-    topPercent: Math.min(92, Math.max(8, y)),
-  };
-}
 
 export function OfficerLiveMapView() {
   const { incidents: opsIncidents } = useOperations();
@@ -256,136 +233,96 @@ export function OfficerLiveMapView() {
             </div>
           </div>
 
-          <div className="relative h-[430px] w-full overflow-hidden rounded-xl border border-border bg-gradient-to-br from-[#F3F6F1] via-[#E9EFE5] to-[#E3EAD9]">
-            {/* Latitude/Longitude tactical grid */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 opacity-40"
-              style={{
-                backgroundImage:
-                  "linear-gradient(to right, rgba(64,85,56,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(64,85,56,0.16) 1px, transparent 1px)",
-                backgroundSize: "12.5% 12.5%",
-              }}
+          <div className="relative">
+            <OdishaLeafletMap
+              heightClass="h-[430px]"
+              incidents={
+                showIncidents
+                  ? snapshotIncidents.map((inc) => ({
+                      id: inc.id,
+                      lat: inc.latitude,
+                      lng: inc.longitude,
+                      label: inc.village ?? inc.title,
+                      riskLevel:
+                        inc.riskLevel === "CRITICAL" ||
+                        inc.riskLevel === "HIGH" ||
+                        inc.riskLevel === "MODERATE"
+                          ? inc.riskLevel
+                          : "LOW",
+                      selected:
+                        selectedPin?.kind === "incident" &&
+                        selectedPin.id === inc.id,
+                      onClick: () =>
+                        setSelectedPin({ kind: "incident", id: inc.id }),
+                    }))
+                  : []
+              }
+              responders={
+                showResponders
+                  ? mergedResponders.map((resp, idx) => ({
+                      id: resp.id,
+                      lat: resp.latitude ?? 20.9517 + idx * 0.18,
+                      lng: resp.longitude ?? 85.0985 + idx * 0.22,
+                      label: resp.user?.name ?? resp.designation ?? "Patrol",
+                      isLive: resp.isLiveSocket,
+                      selected:
+                        selectedPin?.kind === "responder" &&
+                        selectedPin.id === resp.id,
+                      onClick: () =>
+                        setSelectedPin({ kind: "responder", id: resp.id }),
+                    }))
+                  : []
+              }
+              geofences={geofences
+                .filter(
+                  (z) =>
+                    typeof z.centerLatitude === "number" &&
+                    typeof z.centerLongitude === "number",
+                )
+                .map((z) => ({
+                  id: z.id,
+                  lat: z.centerLatitude!,
+                  lng: z.centerLongitude!,
+                  name: z.name,
+                  radiusMeters: z.radiusMeters,
+                }))}
+              obstructions={
+                showObstructions
+                  ? realtime.routeObstructions.map((ob) => ({
+                      id: ob.eventId,
+                      lat: ob.latitude,
+                      lng: ob.longitude,
+                      severity: ob.severity,
+                      description: ob.description,
+                    }))
+                  : []
+              }
+              focusTarget={
+                selectedIncident
+                  ? {
+                      lat: selectedIncident.latitude,
+                      lng: selectedIncident.longitude,
+                      zoom: 11,
+                    }
+                  : selectedResponder &&
+                      selectedResponder.latitude !== null &&
+                      selectedResponder.longitude !== null
+                    ? {
+                        lat: selectedResponder.latitude,
+                        lng: selectedResponder.longitude,
+                        zoom: 11,
+                      }
+                    : null
+              }
             />
 
-            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-md bg-surface/90 px-2.5 py-1 text-[11px] font-medium text-text-secondary border border-border">
+            <div className="gs-floating pointer-events-none absolute left-14 top-3 z-[400] hidden sm:flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium text-text-secondary">
               <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>WGS84 Odisha Sector (19.0°–22.6°N, 82.0°–87.6°E)</span>
+              <span>WGS84 Odisha Sector (OpenStreetMap)</span>
             </div>
 
-            {/* Geofence rings when PostGIS returns zones */}
-            {geofences.map((zone) => {
-              if (
-                typeof zone.centerLatitude !== "number" ||
-                typeof zone.centerLongitude !== "number"
-              ) {
-                return null;
-              }
-              const pos = projectToPercent(
-                zone.centerLatitude,
-                zone.centerLongitude,
-              );
-              return (
-                <div
-                  key={zone.id}
-                  title={`Geofence: ${zone.name}`}
-                  style={{
-                    top: `${pos.topPercent}%`,
-                    left: `${pos.leftPercent}%`,
-                  }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                >
-                  <div className="h-14 w-14 rounded-full border-2 border-dashed border-warning/60 bg-warning/10" />
-                </div>
-              );
-            })}
-
-            {/* Incidents */}
-            {showIncidents &&
-              snapshotIncidents.map((inc) => {
-                const pos = projectToPercent(inc.latitude, inc.longitude);
-                const selected =
-                  selectedPin?.kind === "incident" && selectedPin.id === inc.id;
-                const badgeClass =
-                  inc.riskLevel === "CRITICAL"
-                    ? "bg-danger text-white border-[#8E2A2A]"
-                    : inc.riskLevel === "HIGH"
-                      ? "bg-warning text-white border-[#8A5A12]"
-                      : "bg-info text-white border-[#2E4D73]";
-                return (
-                  <button
-                    key={inc.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedPin({ kind: "incident", id: inc.id })
-                    }
-                    style={{
-                      top: `${pos.topPercent}%`,
-                      left: `${pos.leftPercent}%`,
-                    }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold shadow-sm transition ${badgeClass} ${
-                      selected ? "ring-2 ring-foreground scale-105 z-20" : "z-10"
-                    }`}
-                  >
-                    <MapPin className="h-3 w-3" aria-hidden="true" />
-                    <span className="max-w-[110px] truncate">{inc.village ?? inc.title}</span>
-                  </button>
-                );
-              })}
-
-            {/* Live Responders */}
-            {showResponders &&
-              mergedResponders.map((resp, idx) => {
-                const lat = resp.latitude ?? 20.9517 + idx * 0.18;
-                const lng = resp.longitude ?? 85.0985 + idx * 0.22;
-                const pos = projectToPercent(lat, lng);
-                const selected =
-                  selectedPin?.kind === "responder" && selectedPin.id === resp.id;
-                return (
-                  <button
-                    key={resp.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedPin({ kind: "responder", id: resp.id })
-                    }
-                    style={{
-                      top: `${pos.topPercent}%`,
-                      left: `${pos.leftPercent}%`,
-                    }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold shadow-sm transition ${
-                      resp.isLiveSocket
-                        ? "bg-success text-white border-[#1B5738]"
-                        : "bg-surface text-foreground border-border"
-                    } ${selected ? "ring-2 ring-primary scale-105 z-20" : "z-10"}`}
-                  >
-                    <Navigation className="h-3 w-3" aria-hidden="true" />
-                    <span>{resp.user?.name ?? resp.designation ?? "Patrol"}</span>
-                  </button>
-                );
-              })}
-
-            {/* Obstructions */}
-            {showObstructions &&
-              realtime.routeObstructions.map((ob) => {
-                const pos = projectToPercent(ob.latitude, ob.longitude);
-                return (
-                  <div
-                    key={ob.eventId}
-                    title={ob.description}
-                    style={{
-                      top: `${pos.topPercent}%`,
-                      left: `${pos.leftPercent}%`,
-                    }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-md border border-warning bg-warning/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow z-20"
-                  >
-                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                    <span>{ob.severity}</span>
-                  </div>
-                );
-              })}
-
             {loading ? (
-              <div className="absolute bottom-3 right-3 rounded-md bg-surface/90 px-2.5 py-1 text-[11px] text-text-secondary border border-border">
+              <div className="gs-floating pointer-events-none absolute bottom-3 right-3 z-[400] rounded-md px-2.5 py-1 text-[11px] text-text-secondary">
                 Refreshing coordinates...
               </div>
             ) : null}
