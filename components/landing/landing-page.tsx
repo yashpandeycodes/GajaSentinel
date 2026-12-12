@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -8,22 +9,46 @@ import {
   Radio,
   ShieldCheck,
   Sparkles,
+  Trees,
   Users,
 } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
+
+const ODISHA_CORRIDORS = [
+  {
+    name: "Similipal–Hadgarh–Kuldiha",
+    region: "Mayurbhanj & Balasore",
+    focus: "Sal forest buffer & paddy-edge early warning",
+  },
+  {
+    name: "Satkosia–Mahanadi Gorge",
+    region: "Angul & Nayagarh",
+    focus: "Riverine crossing & timber-bridge routing",
+  },
+  {
+    name: "Chandaka–Dampara",
+    region: "Khordha & Cuttack Fringe",
+    focus: "Peri-urban fringe alerts & rapid crowd safety",
+  },
+  {
+    name: "Keonjhar–Bonai Belt",
+    region: "Northern Mineral Corridor",
+    focus: "Herd trajectory monitoring & patrol coordination",
+  },
+] as const;
 
 const CAPABILITIES = [
   {
     icon: Sparkles,
     title: "Event-Driven AI Commander",
     description:
-      "Evaluates verified sightings, route obstructions, and risk escalations—never wasting cycles on raw GPS noise.",
+      "Evaluates officer-verified sightings, route obstructions, and risk escalations—never wasting cycles on raw GPS noise.",
   },
   {
     icon: Compass,
     title: "Deterministic Exposure & Routing",
     description:
-      "Computes village proximity tiers and checks corridor passability before proposing patrol routes.",
+      "Computes village proximity tiers and checks laterite/forest track passability before proposing patrol routes.",
   },
   {
     icon: ShieldCheck,
@@ -70,6 +95,25 @@ const ROLE_PORTALS = [
   },
 ] as const;
 
+function OdishaIkatDivider() {
+  return (
+    <div
+      aria-hidden="true"
+      className="mx-auto max-w-6xl px-4 sm:px-6"
+    >
+      <div className="flex items-center gap-3 py-2">
+        <div className="h-px flex-1 bg-border" />
+        <div className="flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rotate-45 bg-primary/70" />
+          <span className="h-2 w-2 rotate-45 border border-warning/80 bg-warning/20" />
+          <span className="h-1.5 w-1.5 rotate-45 bg-primary/70" />
+        </div>
+        <div className="h-px flex-1 bg-border" />
+      </div>
+    </div>
+  );
+}
+
 export function LandingPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -85,7 +129,7 @@ export function LandingPage() {
                 {SITE_CONFIG.officialName}
               </div>
               <div className="text-[11px] font-medium text-text-secondary">
-                {SITE_CONFIG.tagline}
+                Odisha Forest Operations &amp; Intelligence
               </div>
             </div>
           </Link>
@@ -94,6 +138,12 @@ export function LandingPage() {
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-7 text-[13px] font-medium text-text-secondary"
           >
+            <a
+              href="#corridors"
+              className="hover:text-foreground transition-colors"
+            >
+              Odisha Corridors
+            </a>
             <a
               href="#capabilities"
               className="hover:text-foreground transition-colors"
@@ -105,12 +155,6 @@ export function LandingPage() {
               className="hover:text-foreground transition-colors"
             >
               Operational Roles
-            </a>
-            <a
-              href="#safeguards"
-              className="hover:text-foreground transition-colors"
-            >
-              Safeguards
             </a>
           </nav>
 
@@ -134,27 +178,27 @@ export function LandingPage() {
 
       <main className="flex-1">
         {/* Hero Section */}
-        <section className="mx-auto max-w-6xl px-4 pt-12 pb-16 sm:px-6 lg:pt-16 lg:pb-20">
+        <section className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 lg:pt-14 lg:pb-16">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
             {/* Hero Copy */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-6 space-y-6">
               <div className="gs-surface-soft inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-primary">
-                <span className="h-2 w-2 rounded-full bg-primary" />
-                <span>{SITE_CONFIG.divisionLabel}</span>
+                <Trees className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>Odisha Elephant Corridor Network · Division Alpha</span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[44px] font-bold leading-[1.12] tracking-tight text-foreground">
-                Coordinated Forest Response.{" "}
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.12] tracking-tight text-foreground">
+                Protecting Odisha&apos;s Corridors.{" "}
                 <span className="text-primary">
-                  Human Authority at Every Step.
+                  Coordinated by Forest Officers.
                 </span>
               </h1>
 
               <p className="max-w-xl text-[15px] sm:text-[16px] leading-relaxed text-text-secondary">
-                {SITE_CONFIG.officialName} connects field sightings, village
-                exposure analysis, and route intelligence into an event-driven
-                AI Forest Intelligence Commander—supporting forest officers
-                without replacing them.
+                From Similipal&apos;s sal forests to Satkosia&apos;s riverine
+                crossings, {SITE_CONFIG.officialName} unifies field sightings,
+                village exposure analysis, and route intelligence into an
+                advisory AI Forest Intelligence Commander.
               </p>
 
               <div className="flex flex-wrap items-center gap-3.5 pt-1">
@@ -173,7 +217,7 @@ export function LandingPage() {
                 </Link>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                 <div className="gs-surface-soft rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 text-[12px] font-medium text-foreground">
                   <CheckCircle2
                     className="h-4 w-4 text-success shrink-0"
@@ -186,37 +230,47 @@ export function LandingPage() {
                     className="h-4 w-4 text-primary shrink-0"
                     aria-hidden="true"
                   />
-                  <span>Draft-Only AI Proposals</span>
+                  <span>Draft-Only AI Alerts</span>
                 </div>
                 <div className="gs-surface-soft rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 text-[12px] font-medium text-foreground">
                   <MapPin
-                    className="h-4 w-4 text-olive shrink-0"
+                    className="h-4 w-4 text-warning shrink-0"
                     aria-hidden="true"
                   />
-                  <span>Corridor-Aware Routing</span>
+                  <span>Laterite Track Routing</span>
                 </div>
               </div>
             </div>
 
-            {/* Sculpted Neumorphic Operational Preview Card */}
-            <div className="lg:col-span-5">
-              <div className="gs-surface-raised rounded-2xl p-6 space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                      Commander Advisory Preview
-                    </p>
-                    <h2 className="font-display text-[17px] font-semibold text-foreground mt-0.5">
-                      Northern Buffer Corridor
-                    </h2>
+            {/* Hero Visual + Neumorphic Advisory Card */}
+            <div className="lg:col-span-6">
+              <div className="gs-surface-raised rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="relative overflow-hidden rounded-xl border border-border-subtle">
+                  <Image
+                    src="/images/odisha-corridor-hero.jpg"
+                    alt="Asian elephant herd moving through a misty sal forest corridor in Odisha at dawn"
+                    width={1200}
+                    height={675}
+                    priority
+                    className="h-56 sm:h-64 w-full object-cover"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#162118]/85 via-[#162118]/40 to-transparent p-4 flex items-end justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-white/80">
+                        Sal Forest Buffer · Dawn Patrol
+                      </p>
+                      <p className="font-display text-[15px] font-semibold text-white">
+                        Northern Range Corridor
+                      </p>
+                    </div>
+                    <span className="rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 px-2.5 py-1 font-mono text-[11px] font-medium text-white">
+                      {SITE_CONFIG.demoIndicator}
+                    </span>
                   </div>
-                  <span className="gs-surface-soft rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-primary">
-                    {SITE_CONFIG.demoIndicator}
-                  </span>
                 </div>
 
                 {/* Recessed Telemetry Well */}
-                <div className="gs-surface-recessed rounded-xl p-4 space-y-3">
+                <div className="gs-surface-recessed rounded-xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-[12px]">
                     <span className="font-mono font-medium text-foreground">
                       INC-001 · OFFICER_VERIFIED
@@ -226,11 +280,11 @@ export function LandingPage() {
                     </span>
                   </div>
                   <p className="text-[13px] leading-relaxed text-text-secondary">
-                    7-elephant herd confirmed near Salbari boundary. Timber
-                    bridge obstructed; perimeter road clear.
+                    7-elephant herd confirmed near Salbari paddy boundary.
+                    Khadkai timber bridge obstructed; perimeter road clear.
                   </p>
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <div className="rounded-lg bg-surface/80 px-3 py-2 border border-border-subtle">
+                    <div className="rounded-lg bg-surface/85 px-3 py-2 border border-border-subtle">
                       <div className="text-[11px] text-text-muted">
                         Nearest Settlement
                       </div>
@@ -238,9 +292,9 @@ export function LandingPage() {
                         Salbari · 1.59 km
                       </div>
                     </div>
-                    <div className="rounded-lg bg-surface/80 px-3 py-2 border border-border-subtle">
+                    <div className="rounded-lg bg-surface/85 px-3 py-2 border border-border-subtle">
                       <div className="text-[11px] text-text-muted">
-                        Recommended Unit
+                        Proposed Unit
                       </div>
                       <div className="font-mono text-[12px] font-semibold text-primary mt-0.5">
                         Gaja-Alpha-1 · 14m
@@ -249,9 +303,8 @@ export function LandingPage() {
                   </div>
                 </div>
 
-                {/* Officer Approval Notice */}
-                <div className="gs-surface-soft rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
+                <div className="gs-surface-soft rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
                     <AlertTriangle
                       className="h-4 w-4 text-warning shrink-0"
                       aria-hidden="true"
@@ -268,6 +321,74 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <OdishaIkatDivider />
+
+        {/* Odisha Corridors Strip */}
+        <section id="corridors" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-5">
+              <div className="gs-surface-raised rounded-2xl p-3">
+                <div className="overflow-hidden rounded-xl border border-border-subtle">
+                  <Image
+                    src="/images/odisha-forest-patrol.jpg"
+                    alt="Odisha forest range watchtower and patrol vehicle along a red-laterite forest track"
+                    width={1200}
+                    height={675}
+                    className="h-60 sm:h-72 w-full object-cover"
+                  />
+                </div>
+                <div className="px-2 pt-3 pb-1 flex items-center justify-between text-[12px]">
+                  <span className="font-display font-semibold text-foreground">
+                    Range Watchtower &amp; Rapid Patrol
+                  </span>
+                  <span className="font-mono text-[11px] text-text-muted">
+                    Laterite Track Ops
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 space-y-5">
+              <div>
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  Regional Context · Odisha
+                </p>
+                <h2 className="font-display text-2xl sm:text-[28px] font-bold text-foreground mt-1">
+                  Tailored for Eastern India&apos;s Active Elephant Corridors
+                </h2>
+                <p className="mt-2 text-[14px] text-text-secondary leading-relaxed">
+                  Designed around real forest-fringe challenges—monsoon mud
+                  restrictions, timber bridge blockages, agricultural crop
+                  boundaries, and rapid community advisories.
+                </p>
+              </div>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                {ODISHA_CORRIDORS.map((corridor) => (
+                  <div
+                    key={corridor.name}
+                    className="gs-surface-soft rounded-xl p-4 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-[14px] font-semibold text-foreground">
+                        {corridor.name}
+                      </h3>
+                    </div>
+                    <p className="font-mono text-[11px] font-medium text-primary">
+                      {corridor.region}
+                    </p>
+                    <p className="text-[12px] text-text-secondary leading-relaxed">
+                      {corridor.focus}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <OdishaIkatDivider />
 
         {/* Capabilities Section */}
         <section
@@ -311,7 +432,7 @@ export function LandingPage() {
         </section>
 
         {/* Operational Roles Section */}
-        <section id="roles" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <section id="roles" className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
           <div className="gs-surface-raised rounded-2xl p-6 sm:p-8">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between mb-7">
               <div>
@@ -365,10 +486,7 @@ export function LandingPage() {
         </section>
 
         {/* Safeguards Banner */}
-        <section
-          id="safeguards"
-          className="mx-auto max-w-6xl px-4 pt-4 pb-16 sm:px-6"
-        >
+        <section className="mx-auto max-w-6xl px-4 pt-4 pb-16 sm:px-6">
           <div className="rounded-2xl bg-primary text-white p-6 sm:p-8 shadow-floating border border-primary-hover flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-2xl space-y-1.5">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-white/75">
@@ -401,7 +519,7 @@ export function LandingPage() {
             <span className="font-display font-semibold text-foreground">
               {SITE_CONFIG.officialName}
             </span>{" "}
-            · {SITE_CONFIG.tagline}
+            · Odisha Forest Operations &amp; Intelligence
           </div>
           <div className="flex items-center gap-5">
             <Link
