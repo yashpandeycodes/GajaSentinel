@@ -43,9 +43,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (saved === "dark" || saved === "light") {
         return saved;
       }
-      if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "dark";
-      }
     } catch {
       // ignore storage errors
     }
