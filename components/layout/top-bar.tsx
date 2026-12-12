@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { Menu, Search } from "lucide-react";
 import type { BreadcrumbItem, ConnectionStatus, UserRole } from "@/types";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { AccountMenu } from "./account-menu";
 import { Breadcrumbs } from "./breadcrumbs";
 import { NotificationMenu } from "./notification-menu";
@@ -121,6 +122,7 @@ export function TopBar({
             <span className={connection.textClass}>{connection.label}</span>
           </div>
 
+          <ThemeToggle className="!h-9 !w-9" />
           <NotificationMenu workspaceRole={workspaceRole} />
           <AccountMenu workspaceRole={workspaceRole} />
         </div>

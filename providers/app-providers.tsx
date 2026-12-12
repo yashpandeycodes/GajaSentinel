@@ -8,6 +8,7 @@ import { LocaleProvider } from "./locale-provider";
 import { OperationsProvider } from "./operations-provider";
 import { RealtimeProvider } from "./realtime-provider";
 import { ShellProvider } from "./shell-provider";
+import { ThemeProvider } from "./theme-provider";
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -16,16 +17,18 @@ interface AppProvidersProps {
 
 export function AppProviders({ children, initialRole }: AppProvidersProps) {
   return (
-    <LocaleProvider>
-      <AuthProvider>
-        <CitizenProvider>
-          <OperationsProvider>
-            <ShellProvider initialRole={initialRole}>
-              <RealtimeProvider>{children}</RealtimeProvider>
-            </ShellProvider>
-          </OperationsProvider>
-        </CitizenProvider>
-      </AuthProvider>
-    </LocaleProvider>
+    <ThemeProvider>
+      <LocaleProvider>
+        <AuthProvider>
+          <CitizenProvider>
+            <OperationsProvider>
+              <ShellProvider initialRole={initialRole}>
+                <RealtimeProvider>{children}</RealtimeProvider>
+              </ShellProvider>
+            </OperationsProvider>
+          </CitizenProvider>
+        </AuthProvider>
+      </LocaleProvider>
+    </ThemeProvider>
   );
 }

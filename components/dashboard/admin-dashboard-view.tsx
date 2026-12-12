@@ -120,8 +120,7 @@ export function AdminDashboardView() {
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="inline-block text-[12px] text-text-muted">
-              Realtime server:{" "}
-              {realtimeHealthy ? "Connected (port 4000)" : "Standby"}
+              Realtime server: {realtimeHealthy ? "Connected" : "Standby"}
             </span>
             <Link
               href="/admin/areas"

@@ -957,6 +957,51 @@ export class ApiOperationsAdapter implements OperationsAdapter {
       rawInc.assignments ?? [],
     );
 
+    const summaryRes = await fetchJson<{
+      success?: boolean;
+      fallbackUsed?: boolean;
+      data?: {
+        shortSummary?: string;
+        detailedSummary?: string;
+        confirmedFacts?: Array<{ statement: string; source: string }>;
+        uncertainties?: string[];
+        recommendedOfficerAttention?: string[];
+        generatedAt?: string;
+      };
+    }>(API_ENDPOINTS.ai.incidentSummary(rawInc.id), {
+      method: "POST",
+      body: JSON.stringify({ triggerReason: "MANUAL_REGENERATION" }),
+    });
+
+    if (summaryRes.ok && summaryRes.data?.data?.shortSummary) {
+      const sum = summaryRes.data.data;
+      return {
+        ok: true,
+        data: {
+          ...mapped,
+          evidenceAssessment: {
+            status: "COMPLETED",
+            summary: sum.detailedSummary ?? sum.shortSummary,
+            contextualObservations: (sum.confirmedFacts ?? []).map(
+              (f) => `${f.statement} (${f.source})`,
+            ),
+            limitations: summaryRes.data.fallbackUsed
+              ? ["Generated via deterministic fallback while Gemini is unavailable."]
+              : [],
+            uncertainties: sum.uncertainties ?? [],
+            suggestedVerificationSteps:
+              sum.recommendedOfficerAttention && sum.recommendedOfficerAttention.length > 0
+                ? sum.recommendedOfficerAttention
+                : [
+                    "Officer approval required before dispatching any recommended patrol unit.",
+                  ],
+            assessedAtIso: sum.generatedAt ?? new Date().toISOString(),
+            isDemo: false,
+          },
+        },
+      };
+    }
+
     const commanderRes = await fetchJson<{
       status: string;
       reason?: string;
@@ -1013,7 +1058,6 @@ export class ApiOperationsAdapter implements OperationsAdapter {
         },
       };
     }
-
     const rec = commanderRes.data.recommendation;
     if (!rec) {
       return { ok: true, data: mapped };

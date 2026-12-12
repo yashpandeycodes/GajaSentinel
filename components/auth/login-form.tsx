@@ -24,6 +24,7 @@ export function LoginForm() {
     error,
     isDemoModeEnabled,
     login,
+    loginQuickRole,
     loginDemoRole,
     clearError,
   } = useAuth();
@@ -70,6 +71,20 @@ export function LoginForm() {
       router.push(getDashboardPathForRole(role));
     }
   };
+
+  const handleQuickJudgeLogin = async (role: Exclude<UserRole, "ADMIN">) => {
+    clearError();
+    setSubmitting(true);
+    const result = await loginQuickRole(role);
+    setSubmitting(false);
+    if (result.ok) {
+      router.push(getDashboardPathForRole(role));
+    }
+  };
+
+  const quickDemoRoles = ALL_USER_ROLES.filter(
+    (roleId): roleId is Exclude<UserRole, "ADMIN"> => roleId !== "ADMIN",
+  );
 
   return (
     <div className="space-y-6">
@@ -223,6 +238,41 @@ export function LoginForm() {
           {messages.login.registerLinkLabel}
         </Link>
       </div>
+
+      {/* Quick Judge / Demo Access (Non-Admin live accounts) */}
+      <section
+        aria-label="Quick Demo Access"
+        className="gs-surface-soft rounded-2xl p-4 space-y-2.5 border border-border-subtle"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[12px] font-semibold text-foreground">
+            Quick Demo Login
+          </h2>
+          <span className="text-[11px] text-text-muted">
+            Live DB &amp; Realtime
+          </span>
+        </div>
+        <p className="text-[12px] text-text-secondary leading-relaxed">
+          One-click sign-in for Citizen, Forest Officer, and Field Responder
+          accounts. Admin access requires email and password above.
+        </p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {quickDemoRoles.map((roleId) => {
+            const def = getRoleDefinition(roleId);
+            return (
+              <button
+                key={roleId}
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleQuickJudgeLogin(roleId)}
+                className="gs-btn-secondary rounded-xl px-3 py-2 text-center text-[12px] font-medium disabled:opacity-60"
+              >
+                {def.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Development-Only Developer Preview Section (Inert and absent in production) */}
       {isDemoModeEnabled && (

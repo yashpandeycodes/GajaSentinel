@@ -1,0 +1,261 @@
+import { NextResponse } from "next/server";
+import {
+  createAIErrorResponse,
+  createAISuccessResponse,
+  generateAIRequestId,
+  getAIRuntime,
+  loadAIConfig,
+} from "@/lib/ai";
+import { requireAuth } from "@/lib/authorization";
+
+export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (!auth.authorized) {
+    return auth.response;
+  }
+
+  const config = loadAIConfig();
+  const requestId = generateAIRequestId("img-upload");
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json(
+      createAIErrorResponse({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Request must be multipart/form-data containing an image file.",
+          retryable: false,
+          statusCode: 400,
+        },
+        model: config.multimodalModel,
+        processingTime: 0,
+        requestId,
+      }),
+      { status: 400 },
+    );
+  }
+
+  const fileEntry = formData.get("file");
+  if (!fileEntry || typeof fileEntry === "string") {
+    return NextResponse.json(
+      createAIErrorResponse({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Missing image file field 'file'.",
+          retryable: false,
+          statusCode: 400,
+        },
+        model: config.multimodalModel,
+        processingTime: 0,
+        requestId,
+      }),
+      { status: 400 },
+    );
+  }
+
+  const clientPathField =
+    formData.get("filePath") ?? formData.get("localPath") ?? formData.get("path");
+  const reportId =
+    typeof formData.get("reportId") === "string"
+      ? String(formData.get("reportId")).trim() || undefined
+      : undefined;
+  const divisionId =
+    typeof formData.get("divisionId") === "string"
+      ? String(formData.get("divisionId")).trim() || undefined
+      : undefined;
+  const reporterNotes =
+    typeof formData.get("reporterNotes") === "string"
+      ? String(formData.get("reporterNotes")).trim() || undefined
+      : undefined;
+  const observedAt =
+    typeof formData.get("observedAt") === "string"
+      ? String(formData.get("observedAt")).trim() || undefined
+      : undefined;
+  const mode =
+    typeof formData.get("mode") === "string" &&
+    String(formData.get("mode")).toLowerCase() === "async"
+      ? "async"
+      : "sync";
+
+  const arrayBuffer = await fileEntry.arrayBuffer();
+  const bytes = Buffer.from(arrayBuffer);
+
+  const runtime = getAIRuntime();
+  await runtime.ensureQueueConnected().catch(() => false);
+
+  const context = {
+    requestId,
+    actorUserId: auth.user.id,
+    actorRole: auth.user.role,
+    reportId,
+    divisionId,
+  };
+
+  const queued = await runtime.sightingImagePipeline.ingestAndQueue(
+    {
+      bytes,
+      declaredMimeType: fileEntry.type || null,
+      originalFilename: fileEntry.name || null,
+      clientFilePathAttempt:
+        typeof clientPathField === "string" ? clientPathField : null,
+      reportId,
+      divisionId,
+      reporterNotes,
+      observedAt,
+    },
+    context,
+  );
+
+  if (!queued.success || !queued.data) {
+    return NextResponse.json(queued, { status: 400 });
+  }
+
+  if (mode === "async") {
+    const job = await runtime.jobQueue.enqueue(
+      {
+        jobType: "SIGHTING_IMAGE_PIPELINE",
+        payload: {
+          evidenceId: queued.data.evidenceId,
+          reporterNotes,
+          observedAt,
+        },
+        dedupeKey: `evidence:${queued.data.evidenceId}`,
+      },
+      context,
+    );
+
+    return NextResponse.json(
+      {
+        ...queued,
+        data: {
+          ...queued.data,
+          jobId: job.data?.jobId ?? null,
+        },
+      },
+      {
+        status: 202,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
+  }
+
+  // Non-blocking sync flow: even if Gemini fails, return 200 with preserved image & FAILED analysis status
+  const analyzed = await runtime.sightingImagePipeline.runAnalysisForEvidence(
+    queued.data.evidenceId,
+    { reporterNotes, observedAt, context },
+  );
+
+  return NextResponse.json(analyzed, {
+    status: 200,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export async function GET(request: Request) {
+  const auth = await requireAuth();
+  if (!auth.authorized) {
+    return auth.response;
+  }
+
+  const startedAt = Date.now();
+  const config = loadAIConfig();
+  const requestId = generateAIRequestId("img-status");
+  const url = new URL(request.url);
+  const evidenceId = url.searchParams.get("evidenceId")?.trim();
+  const reportId = url.searchParams.get("reportId")?.trim();
+
+  if (!evidenceId && !reportId) {
+    return NextResponse.json(
+      createAIErrorResponse({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Provide evidenceId or reportId query parameter.",
+          retryable: false,
+          statusCode: 400,
+        },
+        model: config.multimodalModel,
+        processingTime: Date.now() - startedAt,
+        requestId,
+      }),
+      { status: 400 },
+    );
+  }
+
+  const runtime = getAIRuntime();
+  const privileged = auth.user.role === "OFFICER" || auth.user.role === "ADMIN";
+
+  if (evidenceId) {
+    const record = await runtime.sightingImagePipeline.workflowStore.getByEvidenceId(
+      evidenceId,
+    );
+    if (!record || (!privileged && record.reporterUserId !== auth.user.id)) {
+      return NextResponse.json(
+        createAIErrorResponse({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Image evidence record not found.",
+            retryable: false,
+            statusCode: 404,
+          },
+          model: config.multimodalModel,
+          processingTime: Date.now() - startedAt,
+          requestId,
+        }),
+        { status: 404 },
+      );
+    }
+
+    if (record.workflowStatus === "FAILED") {
+      return NextResponse.json(
+        {
+          ...createAIErrorResponse({
+            error: {
+              code: "UPSTREAM_ERROR",
+              message: record.errorMessage ?? "Image analysis failed.",
+              retryable: true,
+              statusCode: 502,
+            },
+            model: record.modelName,
+            processingTime: Date.now() - startedAt,
+            requestId: record.requestId,
+          }),
+          data: record,
+        },
+        { status: 200, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    return NextResponse.json(
+      createAISuccessResponse({
+        data: record,
+        model: record.modelName,
+        processingTime: Date.now() - startedAt,
+        requestId: record.requestId,
+        status:
+          record.workflowStatus === "COMPLETED"
+            ? "REQUIRES_REVIEW"
+            : record.workflowStatus === "ANALYSING"
+              ? "PROCESSING"
+              : "QUEUED",
+      }),
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const records = (
+    await runtime.sightingImagePipeline.workflowStore.listByReportId(reportId!)
+  ).filter((r) => privileged || r.reporterUserId === auth.user.id);
+
+  return NextResponse.json(
+    createAISuccessResponse({
+      data: { reportId, records, count: records.length },
+      model: config.multimodalModel,
+      processingTime: Date.now() - startedAt,
+      requestId,
+    }),
+    { status: 200, headers: { "Cache-Control": "no-store" } },
+  );
+}
+

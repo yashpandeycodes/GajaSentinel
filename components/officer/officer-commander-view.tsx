@@ -1,1104 +1,989 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
-  ArrowUpRight,
-  Bell,
   BrainCircuit,
-  Home,
-  Info,
-  Radio,
+  CheckCircle2,
+  FileText,
+  GitMerge,
   RefreshCw,
-  ShieldCheck,
+  ShieldAlert,
   Sparkles,
   XCircle,
 } from "lucide-react";
-import { ActionConfirmationDialog } from "@/components/officer/action-confirmation-dialog";
-import { ResponderAssignmentModal } from "@/components/officer/responder-assignment-modal";
-import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
-import type { SemanticTone } from "@/config/tokens";
-import { useAuth } from "@/hooks/use-auth";
 import { useOperations } from "@/hooks/use-operations";
 import { API_ENDPOINTS } from "@/lib/api/endpoints";
-import type {
-  CommanderRecommendation,
-  CommunityAlertDraft,
-  PatrolAssignmentProposal,
-  ReviewStatus,
-} from "@/lib/commander/schemas/recommendations";
-import { formatShortTimestamp } from "@/lib/operations/lifecycle";
 import { useRealtime } from "@/providers/realtime-provider";
-import type { Incident } from "@/types";
 
-function parseCoordsLabel(
-  label?: string,
-): { lat: number; lng: number } | null {
-  if (!label) return null;
-  const nums = label.match(/-?\d+(?:\.\d+)?/g);
-  if (!nums || nums.length < 2) return null;
-  const lat = Number(nums[0]);
-  const lng = Number(nums[1]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  return { lat, lng };
-}
-
-function priorityTone(priority: string): SemanticTone {
-  switch (priority) {
-    case "CRITICAL":
-      return "critical";
-    case "HIGH":
-      return "warning";
-    case "MODERATE":
-    case "MEDIUM":
-      return "olive";
-    case "LOW":
-      return "success";
-    default:
-      return "neutral";
-  }
-}
-
-function reviewTone(status: ReviewStatus): SemanticTone {
-  switch (status) {
-    case "APPROVED":
-      return "success";
-    case "REJECTED":
-      return "critical";
-    case "SUPERSEDED":
-      return "neutral";
-    case "PENDING_REVIEW":
-    default:
-      return "warning";
-  }
-}
-
-function mapPriorityToCommander(
-  priority: Incident["priority"],
-): "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" {
-  switch (priority) {
-    case "CRITICAL":
-      return "CRITICAL";
-    case "HIGH":
-      return "HIGH";
-    case "MODERATE":
-      return "MEDIUM";
-    default:
-      return "LOW";
-  }
-}
-
-function mapAlertSeverity(
-  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL",
-): "advisory" | "warning" | "urgent" {
-  if (severity === "CRITICAL") return "urgent";
-  if (severity === "HIGH") return "warning";
-  return "advisory";
-}
-
-function buildDemoCommanderPreview(incident: Incident): CommanderRecommendation {
-  const firstSettlement = incident.settlementExposures[0];
-  const villageName =
-    firstSettlement?.settlementName ?? incident.generalLocation;
-
-  return {
-    recommendationId: `demo-rec-${incident.code.toLowerCase()}-${Date.now()}`,
-    incidentId: incident.id,
-    triggeredByEventId: `demo-evt-${incident.id}`,
-    situationSummary: `Demonstration advisory for ${incident.code} (${incident.generalLocation}): Officer verification confirms priority watch with ${firstSettlement ? `${firstSettlement.settlementName} within provisional perimeter` : "adjacent fringe settlements requiring precautionary patrol"}.`,
-    priority: mapPriorityToCommander(incident.priority),
-    reviewStatus: "PENDING_REVIEW",
-    affectedSettlements: incident.settlementExposures.map((exp, index) => ({
-      villageId: exp.settlementName || `settlement-${index + 1}`,
-      name: exp.settlementName,
-      exposureLevel:
-        incident.priority === "CRITICAL"
-          ? "CRITICAL"
-          : incident.priority === "HIGH"
-            ? "HIGH"
-            : "MEDIUM",
-      exposureNotes: `${exp.estimatedProximityLabel} — ${exp.exposureAssessment}`,
-    })),
-    recommendedActions: [
-      {
-        actionId: "demo-act-1",
-        actionType: "DISPATCH_PATROL",
-        description: `Position an available rapid response unit along ${incident.generalLocation} fringe road to prevent crop-edge conflict.`,
-        requiresOfficerApproval: true,
-      },
-      {
-        actionId: "demo-act-2",
-        actionType: "ISSUE_COMMUNITY_ALERT",
-        description: `Issue public-safe dusk caution to ${villageName} without disclosing raw animal coordinates.`,
-        requiresOfficerApproval: true,
-      },
-    ],
-    responseOptions: [
-      {
-        optionId: "demo-opt-1",
-        title: "Perimeter containment & dusk village advisory",
-        description:
-          "Deploy nearest available patrol unit to monitor fringe track while preparing an officer-approved community caution.",
-        tradeoffs: [
-          "Commits one available divisional patrol unit to stationary fringe watch.",
-          "Advisory broadcast omits GPS location to prevent crowd gathering.",
-        ],
-        patrolProposals: [
-          {
-            proposalId: "demo-prop-1",
-            teamId: "resp-01",
-            callSign: "R-01",
-            objective: `Monitor ${incident.generalLocation} boundary corridor and guide herd safely toward reserve interior.`,
-            rationale:
-              "Sample proposal based on currently unallocated patrol readiness in adjacent corridor.",
-            requiresOfficerApproval: true,
-          },
-        ],
-        alertDrafts: [
-          {
-            draftId: "demo-draft-1",
-            targetVillageIds: [villageName],
-            severity:
-              incident.priority === "CRITICAL" ? "CRITICAL" : "HIGH",
-            headline: `Elephant movement precaution near ${villageName}`,
-            messageBody: `Sample advisory draft: Wildlife movement noted near ${incident.districtOrArea} fringe paths. Stay indoors after dusk and avoid forest edge tracks.`,
-            safetyInstructions: [
-              "Do not approach, flash lights, or gather near reserve fringe paths.",
-              "Keep livestock secured near homestead lighting.",
-            ],
-            requiresOfficerApproval: true,
-          },
-        ],
-        isRecommendedOption: true,
-      },
-    ],
-    reasoning:
-      "Generated locally in Demo Mode using Member 4's CommanderRecommendation contract. Connect GEMINI_API_KEY and PostgreSQL for live tool-grounded Gemini evaluation.",
-    evidenceReferences: [
-      {
-        sourceType: "INCIDENT",
-        referenceId: incident.code,
-        summary: incident.summary,
-      },
-    ],
-    createdAt: new Date().toISOString(),
+type ForestPlanDto = {
+  planId: string;
+  incidentId: string;
+  divisionId: string;
+  planVersion: number;
+  triggerReason: string;
+  modelName: string;
+  approvalStatus: "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "MODIFIED" | "SUPERSEDED";
+  situationSummary: string;
+  priority: string;
+  confirmedFacts: string[];
+  uncertainties: string[];
+  recommendedTeams: Array<{
+    teamId: string;
+    teamName?: string;
+    reason: string;
+    routeSummary?: string;
+    estimatedEtaMinutes?: number;
+    suitabilityScore?: number;
+  }>;
+  communityAlertDraft?: {
+    language: string;
+    headline?: string;
+    message: string;
+    englishMessage?: string;
   };
-}
+  toolCallsUsed: number;
+  requiresOfficerApproval: boolean;
+  createdAt: string;
+};
+
+type BriefingDto = {
+  briefingTitle: string;
+  divisionId: string;
+  overallThreatLevel: string;
+  executiveBrief: string;
+  hotspotSummaries: Array<{
+    areaName: string;
+    incidentIds: string[];
+    riskLevel: string;
+    summary: string;
+  }>;
+  patrolReadinessNotes: string;
+  pendingHumanDecisions: string[];
+  publicAdvisoryDrafts: Array<{
+    draftId: string;
+    headline: string;
+    messageBody: string;
+    severity: string;
+  }>;
+};
+
+type IncidentSummaryDto = {
+  summaryId: string;
+  shortSummary: string;
+  shortSummaryOdia?: string;
+  detailedSummary: string;
+  modelName: string;
+  relatedReportCount: number;
+  recommendedOfficerAttention: string[];
+};
+
+type AuditBundleDto = {
+  operationAudits: Array<{
+    auditId: string;
+    requestId: string;
+    operation: string;
+    status: string;
+    model: string;
+    processingTime: number;
+    success: boolean;
+    errorCode?: string;
+    outputSummary?: string;
+    createdAt: string;
+  }>;
+  persistedAnalyses: Array<{
+    id: string;
+    reportId: string;
+    modelName?: string | null;
+    status: string;
+    summary?: string | null;
+    createdAt: string;
+  }>;
+  geminiStatus?: {
+    configured: boolean;
+    defaultModel: string;
+    planningModel: string;
+    multimodalModel: string;
+    fallbackPolicy: string;
+  };
+};
+
+type TriggerReason =
+  | "ROUTE_OBSTRUCTED"
+  | "PATROL_STATUS_CHANGED"
+  | "RISK_LEVEL_CHANGED"
+  | "REGENERATION";
 
 export function OfficerCommanderView() {
-  const { session } = useAuth();
-  const {
-    incidents,
-    responders,
-    isDemoData,
-    refreshWorkspace,
-    assignResponder,
-  } = useOperations();
+  const { incidents, refreshWorkspace } = useOperations();
   const realtime = useRealtime();
 
-  const [recommendations, setRecommendations] = useState<
-    CommanderRecommendation[]
-  >([]);
-  const [decisionOverrides, setDecisionOverrides] = useState<
-    Record<string, { status: ReviewStatus; note?: string }>
-  >({});
   const [selectedIncidentId, setSelectedIncidentId] = useState<string>("");
-  const [loading, setLoading] = useState(true);
-  const [evaluating, setEvaluating] = useState(false);
+  const [triggerReason, setTriggerReason] =
+    useState<TriggerReason>("ROUTE_OBSTRUCTED");
+  const [obstructionNote, setObstructionNote] = useState("");
+  const [plans, setPlans] = useState<ForestPlanDto[]>([]);
+  const [briefing, setBriefing] = useState<{
+    data: BriefingDto;
+    fallbackUsed?: boolean;
+    model?: string;
+  } | null>(null);
+  const [incidentSummary, setIncidentSummary] = useState<{
+    data: IncidentSummaryDto;
+    fallbackUsed?: boolean;
+  } | null>(null);
+  const [correlationNote, setCorrelationNote] = useState<string | null>(null);
+  const [auditBundle, setAuditBundle] = useState<AuditBundleDto | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
-    tone: SemanticTone;
+    tone: "success" | "warning" | "critical";
     text: string;
   } | null>(null);
 
-  // Dialog states for officer-approved dispatch, alert publish, and review decision
-  const [dispatchTarget, setDispatchTarget] = useState<{
-    incidentId: string;
-    incidentCode: string;
-    incidentLocation: string;
-    currentlyAssignedId?: string;
-    defaultInstructions: string;
-    candidateLabel?: string;
-  } | null>(null);
-
-  const [pendingAlertPublish, setPendingAlertPublish] = useState<{
-    incidentId: string;
-    draft: CommunityAlertDraft;
-  } | null>(null);
-
-  const [pendingDecision, setPendingDecision] = useState<{
-    recommendationId: string;
-    decision: "APPROVED" | "REJECTED";
-  } | null>(null);
-
-  const realIncidents = useMemo(
-    () => incidents.filter((i) => !i.id.startsWith("report:")),
-    [incidents],
-  );
-
-  const targetIncident = useMemo(
-    () =>
-      realIncidents.find((i) => i.id === selectedIncidentId) ??
-      realIncidents[0] ??
-      null,
-    [realIncidents, selectedIncidentId],
-  );
-
+  const realIncidents = incidents.filter((i) => !i.id.startsWith("report:"));
+  const targetIncident =
+    realIncidents.find((i) => i.id === selectedIncidentId) ??
+    realIncidents[0] ??
+    null;
   const targetIncidentId = targetIncident?.id ?? null;
 
-  const fetchRecommendationsList = useCallback(
+  const fetchCommanderAndAuditState = useCallback(
     async (incidentId: string | null) => {
-      if (!incidentId || isDemoData) {
-        return [] as CommanderRecommendation[];
-      }
-      const res = await fetch(
-        `${API_ENDPOINTS.commander.recommendations}?incidentId=${encodeURIComponent(incidentId)}`,
-        {
-          credentials: "include",
-          cache: "no-store",
-        },
-      );
-      if (!res.ok) return [] as CommanderRecommendation[];
-      const data = (await res.json()) as {
-        recommendations?: CommanderRecommendation[];
+      const cmdUrl = incidentId
+        ? `${API_ENDPOINTS.ai.commander}?divisionId=${encodeURIComponent("Odisha Forest Division")}&incidentId=${encodeURIComponent(incidentId)}`
+        : `${API_ENDPOINTS.ai.commander}?divisionId=${encodeURIComponent("Odisha Forest Division")}`;
+      const auditUrl = incidentId
+        ? `${API_ENDPOINTS.ai.audit}?incidentId=${encodeURIComponent(incidentId)}&limit=20`
+        : `${API_ENDPOINTS.ai.audit}?limit=20`;
+
+      const [cmdRes, auditRes] = await Promise.all([
+        fetch(cmdUrl, { credentials: "include", cache: "no-store" }),
+        fetch(auditUrl, { credentials: "include", cache: "no-store" }),
+      ]);
+
+      const cmdJson = cmdRes.ok
+        ? ((await cmdRes.json().catch(() => null)) as {
+            data?: { planHistory?: ForestPlanDto[] };
+          } | null)
+        : null;
+      const auditJson = auditRes.ok
+        ? ((await auditRes.json().catch(() => null)) as {
+            data?: AuditBundleDto;
+          } | null)
+        : null;
+
+      return {
+        planHistory: cmdJson?.data?.planHistory ?? [],
+        auditBundle: auditJson?.data ?? null,
       };
-      return Array.isArray(data.recommendations) ? data.recommendations : [];
     },
-    [isDemoData],
+    [],
   );
 
-  const loadRecommendations = useCallback(async () => {
-    setLoading(true);
-    try {
-      const items = await fetchRecommendationsList(targetIncidentId);
-      setRecommendations((prev) =>
-        isDemoData
-          ? prev.filter((item) => item.incidentId === targetIncidentId)
-          : items,
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchRecommendationsList, isDemoData, targetIncidentId]);
+  const refreshIntelligenceState = useCallback(
+    async (incidentId: string | null) => {
+      const result = await fetchCommanderAndAuditState(incidentId);
+      setPlans(result.planHistory);
+      if (result.auditBundle) {
+        setAuditBundle(result.auditBundle);
+      }
+    },
+    [fetchCommanderAndAuditState],
+  );
 
   useEffect(() => {
     let active = true;
-    void fetchRecommendationsList(targetIncidentId).then((items) => {
+    void fetchCommanderAndAuditState(targetIncidentId).then((result) => {
       if (!active) return;
-      if (!isDemoData) {
-        setRecommendations(items);
+      setPlans(result.planHistory);
+      if (result.auditBundle) {
+        setAuditBundle(result.auditBundle);
       }
-      setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [fetchRecommendationsList, isDemoData, targetIncidentId]);
+  }, [fetchCommanderAndAuditState, targetIncidentId]);
 
-  const handleEvaluateIncident = async () => {
-    if (!targetIncident || !session) {
+  const handleEvaluateCommander = async () => {
+    if (!targetIncident) {
       setStatusMessage({
         tone: "warning",
-        text: "Select a verified incident first (verify any pending sighting if needed).",
+        text: "Verify or log a real incident first before invoking AI Commander.",
       });
       return;
     }
 
-    if (isDemoData) {
-      const preview = buildDemoCommanderPreview(targetIncident);
-      setRecommendations((prev) => [preview, ...prev]);
-      setStatusMessage({
-        tone: "info",
-        text: "Demo Advisory Preview generated locally. Live Gemini tool execution requires a configured backend session.",
-      });
-      return;
-    }
-
-    setEvaluating(true);
+    setBusyAction("evaluate");
     setStatusMessage(null);
     try {
-      const res = await fetch(API_ENDPOINTS.commander.evaluate, {
+      const res = await fetch(API_ENDPOINTS.ai.commander, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          eventId: `evt-${targetIncident.id}-${Date.now()}`,
-          eventType: "SIGHTING_VERIFIED",
-          timestamp: new Date().toISOString(),
           incidentId: targetIncident.id,
-          payload: {
-            sightingId:
-              targetIncident.associatedReportIds[0] ?? targetIncident.id,
-            verifiedByOfficerId: session.user.id,
-            location: parseCoordsLabel(targetIncident.coordinatesLabel) ?? {
-              lat: 20.9517,
-              lng: 85.0985,
-            },
-            notes: targetIncident.summary,
-          },
+          divisionId: "Odisha Forest Division",
+          triggerReason: "MANUAL_EVALUATION",
+          ...(obstructionNote.trim()
+            ? { officerGuidance: obstructionNote.trim() }
+            : {}),
         }),
       });
-
-      const data = (await res.json().catch(() => null)) as {
-        status?: string;
-        reason?: string;
-        error?: { code?: string; message?: string };
-        code?: string;
-        message?: string;
-        recommendation?: CommanderRecommendation;
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        fallbackUsed?: boolean;
+        fallbackReason?: string;
+        data?: ForestPlanDto;
+        error?: { message?: string };
       } | null;
 
-      const errCode = data?.error?.code ?? data?.code;
-      const errMessage = data?.error?.message ?? data?.message;
-
-      if (!res.ok) {
+      if (!res.ok || !json?.success) {
         setStatusMessage({
-          tone: errCode === "GEMINI_NOT_CONFIGURED" ? "warning" : "critical",
-          text:
-            errCode === "GEMINI_NOT_CONFIGURED"
-              ? "Gemini AI Commander requires GEMINI_API_KEY in server environment. Member 3 spatial reassessment signals remain active below."
-              : errMessage ?? "Commander evaluation failed.",
-        });
-        return;
-      }
-
-      if (data?.status === "IGNORED") {
-        setStatusMessage({
-          tone: "info",
-          text:
-            data.reason ??
-            "Commander skipped evaluation for this event state.",
+          tone: "critical",
+          text: json?.error?.message ?? "AI Commander evaluation failed.",
         });
         return;
       }
 
       setStatusMessage({
-        tone: "success",
-        text: "AI Commander assessment generated (explicit officer approval required before acting).",
+        tone: json.fallbackUsed ? "warning" : "success",
+        text: json.fallbackUsed
+          ? `Commander plan generated using deterministic fallback (${json.fallbackReason}). Officer approval required.`
+          : "AI Forest Commander plan generated with live Gemini tool calling. Officer approval required.",
       });
-      await Promise.all([loadRecommendations(), refreshWorkspace()]);
+      await Promise.all([
+        refreshIntelligenceState(targetIncident.id),
+        refreshWorkspace(),
+      ]);
     } finally {
-      setEvaluating(false);
+      setBusyAction(null);
     }
   };
 
-  const openDispatchForProposal = (
-    incidentId: string,
-    proposal: PatrolAssignmentProposal,
+  const handleDynamicReplan = async () => {
+    if (!targetIncident) {
+      setStatusMessage({
+        tone: "warning",
+        text: "Select an incident before triggering dynamic replanning.",
+      });
+      return;
+    }
+
+    setBusyAction("replan");
+    setStatusMessage(null);
+    try {
+      const res = await fetch(API_ENDPOINTS.ai.commanderReplan, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          incidentId: targetIncident.id,
+          divisionId: "Odisha Forest Division",
+          triggerReason,
+          ...(obstructionNote.trim()
+            ? { obstructionNote: obstructionNote.trim() }
+            : {}),
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        fallbackUsed?: boolean;
+        fallbackReason?: string;
+        error?: { message?: string };
+      } | null;
+
+      if (!res.ok || !json?.success) {
+        setStatusMessage({
+          tone: "critical",
+          text: json?.error?.message ?? "Dynamic replanning failed.",
+        });
+        return;
+      }
+
+      setStatusMessage({
+        tone: json.fallbackUsed ? "warning" : "success",
+        text: json.fallbackUsed
+          ? `Dynamic replan revised via deterministic fallback (${json.fallbackReason}) and broadcasted (ai:plan:revised).`
+          : "Dynamic replan generated and broadcasted to division officers.",
+      });
+      await refreshIntelligenceState(targetIncident.id);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handlePlanDecision = async (
+    planId: string,
+    decision: "APPROVED" | "REJECTED",
   ) => {
-    const matchedIncident =
-      incidents.find((inc) => inc.id === incidentId) ?? targetIncident;
-    if (!matchedIncident) return;
-
-    if (matchedIncident.verificationStatus !== "VERIFIED") {
-      setStatusMessage({
-        tone: "warning",
-        text: `Verify ${matchedIncident.code} in Incident Detail before dispatching a field responder.`,
+    setBusyAction(`decision:${planId}`);
+    try {
+      const res = await fetch(API_ENDPOINTS.ai.commanderDecision(planId), {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(
+          decision === "APPROVED"
+            ? {
+                decision: "APPROVED",
+                notes: "Approved by Forest Officer from Intelligence console.",
+              }
+            : {
+                decision: "REJECTED",
+                rejectionReason: "Officer requested updated patrol allocation.",
+              },
+        ),
       });
-      return;
-    }
-
-    setDispatchTarget({
-      incidentId: matchedIncident.id,
-      incidentCode: matchedIncident.code,
-      incidentLocation: matchedIncident.generalLocation,
-      currentlyAssignedId: matchedIncident.assignedResponderId,
-      defaultInstructions: proposal.objective,
-      candidateLabel: `${proposal.callSign} (${proposal.rationale})`,
-    });
-  };
-
-  const handleConfirmPublishAlert = async (note: string) => {
-    if (!pendingAlertPublish) return;
-
-    if (isDemoData) {
-      setStatusMessage({
-        tone: "warning",
-        text: "Demo Mode: Community safety alerts are not transmitted externally without a connected backend.",
-      });
-      setPendingAlertPublish(null);
-      return;
-    }
-
-    const { incidentId, draft } = pendingAlertPublish;
-    const locality = draft.targetVillageIds.join(", ") || "Odisha Buffer Zone";
-    const composedMessage = [
-      draft.messageBody,
-      ...draft.safetyInstructions,
-      note ? `Officer note: ${note}` : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    const res = await fetch(API_ENDPOINTS.alerts.list, {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        incidentId,
-        title: draft.headline.slice(0, 160),
-        message: composedMessage.slice(0, 1000),
-        affectedLocality: locality.slice(0, 160),
-        severity: mapAlertSeverity(draft.severity),
-        guidanceSteps: draft.safetyInstructions.slice(0, 6),
-        targetVillageIds: draft.targetVillageIds.slice(0, 20),
-      }),
-    });
-
-    const data = (await res.json().catch(() => null)) as {
-      message?: string;
-    } | null;
-
-    if (!res.ok) {
-      setStatusMessage({
-        tone: "critical",
-        text: data?.message ?? "Failed to publish approved village safety alert.",
-      });
-    } else {
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        error?: { message?: string };
+      } | null;
+      if (!res.ok || !json?.success) {
+        setStatusMessage({
+          tone: "warning",
+          text: json?.error?.message ?? "Unable to record officer decision.",
+        });
+        return;
+      }
       setStatusMessage({
         tone: "success",
-        text: `Approved safety alert "${draft.headline}" published to community alerts.`,
+        text: `Plan ${planId} marked ${decision}.`,
       });
+      await refreshIntelligenceState(targetIncidentId);
+    } finally {
+      setBusyAction(null);
     }
-    setPendingAlertPublish(null);
   };
 
-  const visibleRecommendations = useMemo(
-    () =>
-      isDemoData
-        ? recommendations.filter((r) => r.incidentId === targetIncidentId)
-        : recommendations,
-    [isDemoData, recommendations, targetIncidentId],
-  );
+  const handleGenerateBriefing = async () => {
+    setBusyAction("briefing");
+    try {
+      const res = await fetch(API_ENDPOINTS.ai.briefing, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ divisionId: "Odisha Forest Division" }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        fallbackUsed?: boolean;
+        model?: string;
+        data?: BriefingDto;
+        error?: { message?: string };
+      } | null;
+
+      if (res.ok && json?.success && json.data) {
+        setBriefing({
+          data: json.data,
+          fallbackUsed: json.fallbackUsed,
+          model: json.model,
+        });
+        await refreshIntelligenceState(targetIncidentId);
+      } else {
+        setStatusMessage({
+          tone: "warning",
+          text: json?.error?.message ?? "Situation briefing generation failed.",
+        });
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleIncidentSummary = async () => {
+    if (!targetIncident) return;
+    setBusyAction("summary");
+    try {
+      const res = await fetch(
+        API_ENDPOINTS.ai.incidentSummary(targetIncident.id),
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ triggerReason: "MANUAL_REGENERATION" }),
+        },
+      );
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        fallbackUsed?: boolean;
+        data?: IncidentSummaryDto;
+        error?: { message?: string };
+      } | null;
+      if (res.ok && json?.success && json.data) {
+        setIncidentSummary({
+          data: json.data,
+          fallbackUsed: json.fallbackUsed,
+        });
+        await refreshIntelligenceState(targetIncident.id);
+      } else {
+        setStatusMessage({
+          tone: "warning",
+          text: json?.error?.message ?? "Incident summarization failed.",
+        });
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCorrelateAndScreen = async (mode: "correlate" | "duplicates") => {
+    if (!targetIncident) return;
+    setBusyAction(mode);
+    try {
+      const nums = targetIncident.coordinatesLabel?.match(/-?\d+(?:\.\d+)?/g);
+      const lat = nums && nums.length >= 2 ? Number(nums[0]) : 20.9517;
+      const lng = nums && nums.length >= 2 ? Number(nums[1]) : 85.0985;
+
+      const candidates = realIncidents
+        .filter((i) => i.id !== targetIncident.id)
+        .slice(0, 8)
+        .map((other) => {
+          const cNums = other.coordinatesLabel?.match(/-?\d+(?:\.\d+)?/g);
+          return {
+            reportId: other.associatedReportIds[0] ?? other.id,
+            incidentId: other.id,
+            divisionId: "Odisha Forest Division",
+            description: other.summary,
+            latitude: cNums && cNums.length >= 2 ? Number(cNums[0]) : lat,
+            longitude: cNums && cNums.length >= 2 ? Number(cNums[1]) : lng,
+            observedAt: other.observedAtIso,
+          };
+        });
+
+      const url =
+        mode === "correlate"
+          ? API_ENDPOINTS.ai.correlations
+          : API_ENDPOINTS.ai.duplicates;
+
+      const payload =
+        mode === "correlate"
+          ? {
+              targetReport: {
+                reportId:
+                  targetIncident.associatedReportIds[0] ?? targetIncident.id,
+                incidentId: targetIncident.id,
+                divisionId: "Odisha Forest Division",
+                description: targetIncident.summary,
+                latitude: lat,
+                longitude: lng,
+                observedAt: targetIncident.observedAtIso,
+              },
+              candidateReports: candidates,
+            }
+          : {
+              targetReport: {
+                reportId:
+                  targetIncident.associatedReportIds[0] ?? targetIncident.id,
+                description: targetIncident.summary,
+                latitude: lat,
+                longitude: lng,
+                observedAt: targetIncident.observedAtIso,
+              },
+              candidateReports: candidates,
+            };
+
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        data?: {
+          summary?: string;
+          explanation?: string;
+          isLikelyDuplicate?: boolean;
+          exactDuplicateDetected?: boolean;
+          nearDuplicateDetected?: boolean;
+          relatedReportIds?: string[];
+        };
+        error?: { message?: string };
+      } | null;
+
+      if (res.ok && json?.success && json.data) {
+        setCorrelationNote(
+          mode === "correlate"
+            ? `Correlation: ${json.data.summary ?? "Screened"} (${json.data.relatedReportIds?.length ?? 0} linked candidate report(s))`
+            : `Duplicate screening: ${
+                json.data.exactDuplicateDetected ||
+                json.data.nearDuplicateDetected ||
+                json.data.isLikelyDuplicate
+                  ? "Potential duplicate detected — review before merging."
+                  : "No duplicate conflict detected."
+              }`,
+        );
+        await refreshIntelligenceState(targetIncident.id);
+      } else {
+        setCorrelationNote(
+          json?.error?.message ??
+            `${mode} returned advisory error (check Gemini quota/connectivity).`,
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   return (
     <div className="space-y-5">
-      {/* Editorial Header */}
-      <header className="flex flex-col gap-3 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[13px] font-medium text-primary">
-            Gemini AI Commander &amp; Human-Approved Response Planning
+            Member 4 GenAI · Commander, Dynamic Replanning, Briefing &amp; Audits
           </p>
           <h1 className="mt-1 text-[28px] sm:text-[30px] font-semibold tracking-[-0.02em] text-foreground leading-tight">
-            AI Commander Intelligence
+            Intelligence &amp; AI Commander
           </h1>
           <p className="mt-1.5 text-[14px] text-text-secondary max-w-2xl">
-            Review structured Gemini situation assessments, settlement exposure
-            lists, patrol proposals, and community alert drafts with explicit
-            Forest Officer approval controls.
+            Evaluate incidents with tool-calling AI, trigger dynamic replanning
+            when routes or responders change, generate division briefings, and
+            inspect AI audit logs with deterministic fallbacks.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isDemoData && (
-            <SampleDataNotice label="Demo Mode · Local advisory preview" />
-          )}
+          <StatusBadge
+            tone={auditBundle?.geminiStatus?.configured ? "success" : "warning"}
+          >
+            Gemini:{" "}
+            {auditBundle?.geminiStatus?.configured
+              ? auditBundle.geminiStatus.planningModel
+              : "Fallback Ready"}
+          </StatusBadge>
           <button
             type="button"
-            onClick={() => void loadRecommendations()}
-            className="gs-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium"
+            onClick={() => void refreshIntelligenceState(targetIncidentId)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-secondary"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Refresh Briefs</span>
+            Sync Intelligence
           </button>
         </div>
       </header>
 
-      {/* Trigger Evaluation Panel */}
+      {/* 1. Forest Commander & Dynamic Replanning */}
       <SurfaceCard elevation="raised" padding="md" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <BrainCircuit className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h2 className="text-[15px] font-semibold text-foreground">
-              Request Advisory Evaluation
-            </h2>
-          </div>
-
-          {targetIncident && (
-            <Link
-              href={`/officer/incidents/${targetIncident.id}`}
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
-            >
-              <span>Inspect {targetIncident.code} details</span>
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          )}
+        <div className="flex items-center gap-2">
+          <BrainCircuit className="h-4 w-4 text-primary" aria-hidden="true" />
+          <h2 className="text-[15px] font-semibold text-foreground">
+            AI Forest Commander &amp; Dynamic Replanning
+          </h2>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <label
-              htmlFor="commander-target-incident"
-              className="block text-[12px] font-medium text-text-secondary mb-1"
-            >
-              Target incident
-            </label>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <label className="text-[12px] text-text-secondary">
+            Target incident
             <select
-              id="commander-target-incident"
               value={targetIncident?.id ?? ""}
-              onChange={(event) => setSelectedIncidentId(event.target.value)}
-              className="gs-surface-recessed min-h-10 w-full rounded-xl px-3 py-2 text-[13px] leading-snug text-foreground"
+              onChange={(e) => setSelectedIncidentId(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
             >
               {realIncidents.length === 0 ? (
                 <option value="">No created incidents available yet</option>
               ) : (
                 realIncidents.map((inc) => (
                   <option key={inc.id} value={inc.id}>
-                    {inc.code} · {inc.title} ({inc.generalLocation} · {inc.priority})
+                    {inc.title} · {inc.generalLocation} ({inc.priority})
                   </option>
                 ))
               )}
             </select>
-          </div>
+          </label>
+
+          <label className="text-[12px] text-text-secondary">
+            Replan trigger reason
+            <select
+              value={triggerReason}
+              onChange={(e) => setTriggerReason(e.target.value as TriggerReason)}
+              className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
+            >
+              <option value="ROUTE_OBSTRUCTED">Road Obstruction Reported</option>
+              <option value="PATROL_STATUS_CHANGED">
+                Responder Unavailable / Rejected
+              </option>
+              <option value="RISK_LEVEL_CHANGED">Risk Escalated / Movement</option>
+              <option value="REGENERATION">Officer Manual Replan</option>
+            </select>
+          </label>
+
+          <label className="text-[12px] text-text-secondary">
+            Officer guidance / obstruction note (optional)
+            <input
+              type="text"
+              placeholder="e.g. Fallen tree on Chandaka track"
+              value={obstructionNote}
+              onChange={(e) => setObstructionNote(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] text-foreground"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!targetIncident || busyAction !== null}
+            onClick={() => void handleEvaluateCommander()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white hover:bg-primary-hover disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            {busyAction === "evaluate"
+              ? "Running Commander..."
+              : "Run Commander Evaluation"}
+          </button>
 
           <button
             type="button"
-            disabled={!targetIncident || evaluating}
-            onClick={() => void handleEvaluateIncident()}
-            className="gs-btn-primary inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-[13px] font-medium disabled:opacity-50"
+            disabled={!targetIncident || busyAction !== null}
+            onClick={() => void handleDynamicReplan()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 text-[13px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-50"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {evaluating
-                ? "Evaluating..."
-                : isDemoData
-                  ? "Generate Demo Advisory Preview"
-                  : "Run AI Commander Evaluation"}
-            </span>
+            <ShieldAlert className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
+            {busyAction === "replan" ? "Replanning..." : "Trigger Dynamic Replan"}
+          </button>
+
+          <button
+            type="button"
+            disabled={!targetIncident || busyAction !== null}
+            onClick={() => void handleIncidentSummary()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-50"
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            {busyAction === "summary" ? "Summarizing..." : "Bilingual Summary"}
+          </button>
+
+          <button
+            type="button"
+            disabled={!targetIncident || busyAction !== null}
+            onClick={() => void handleCorrelateAndScreen("correlate")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-50"
+          >
+            <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
+            Correlate Sightings
+          </button>
+
+          <button
+            type="button"
+            disabled={!targetIncident || busyAction !== null}
+            onClick={() => void handleCorrelateAndScreen("duplicates")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-50"
+          >
+            Screen Duplicates
           </button>
         </div>
 
-        {statusMessage && (
-          <div
-            role="status"
-            className="gs-surface-soft rounded-xl px-3.5 py-2.5 text-[13px] flex flex-wrap items-center justify-between gap-2"
-          >
+        {statusMessage ? (
+          <div className="rounded-lg border border-border bg-surface-secondary/50 px-3 py-2 text-[13px] flex items-center justify-between gap-2">
             <span className="text-foreground">{statusMessage.text}</span>
             <StatusBadge tone={statusMessage.tone}>
               {statusMessage.tone}
             </StatusBadge>
           </div>
-        )}
+        ) : null}
 
-        <p className="flex items-start gap-2 text-[11px] text-text-muted">
-          <Info className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            AI Commander is strictly advisory: it never verifies incidents,
-            dispatches patrol units, or broadcasts village alerts automatically.
-          </span>
-        </p>
+        {correlationNote ? (
+          <div className="rounded-lg border border-border bg-surface-secondary/40 px-3 py-2 text-[12px] text-foreground">
+            {correlationNote}
+          </div>
+        ) : null}
       </SurfaceCard>
 
-      {/* Member 3 Real-Time Patrol Reassessment Signals (`ai:plan:revised`) */}
-      {realtime.aiPlanEvents.length > 0 && (
-        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+      {/* Bilingual Summary Output */}
+      {incidentSummary ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle
-                className="h-4 w-4 text-warning"
-                aria-hidden="true"
-              />
-              <h2 className="text-[15px] font-semibold text-foreground">
-                Real-Time Patrol Reassessments
-              </h2>
-            </div>
-            <StatusBadge tone="warning">Officer Approval Required</StatusBadge>
+            <h2 className="text-[14px] font-semibold text-foreground">
+              AI Bilingual Incident Summary
+            </h2>
+            <StatusBadge
+              tone={incidentSummary.fallbackUsed ? "warning" : "success"}
+            >
+              {incidentSummary.fallbackUsed
+                ? "Deterministic Fallback"
+                : incidentSummary.data.modelName}
+            </StatusBadge>
           </div>
+          <p className="text-[13px] text-foreground">
+            {incidentSummary.data.detailedSummary}
+          </p>
+          {incidentSummary.data.shortSummaryOdia ? (
+            <p className="text-[12px] text-text-secondary">
+              Odia: {incidentSummary.data.shortSummaryOdia}
+            </p>
+          ) : null}
+        </SurfaceCard>
+      ) : null}
 
+      {/* Commander & Replan History with Officer Approval */}
+      {plans.length > 0 ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+          <h2 className="text-[15px] font-semibold text-foreground">
+            Commander Plans &amp; Replan Revisions ({plans.length})
+          </h2>
           <div className="space-y-3">
-            {realtime.aiPlanEvents.map((plan) => {
-              const matchedIncident = incidents.find(
-                (i) => i.id === plan.incidentId,
-              );
-              return (
-                <div
-                  key={plan.eventId}
-                  className="rounded-xl border border-[#EAD7B1] bg-[#FBF7EE] p-3.5 space-y-2.5 text-[13px]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-foreground">
-                      {plan.triggerReason}
+            {plans.map((plan) => (
+              <div
+                key={plan.planId}
+                className="rounded-lg border border-border bg-surface-secondary/40 p-4 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[14px] font-semibold text-foreground">
+                      v{plan.planVersion} · {plan.triggerReason}
                     </span>
-                    <span className="font-mono text-[11px] text-text-muted gs-tabular">
-                      {new Date(plan.timestamp).toLocaleTimeString()}
-                    </span>
-                  </div>
-
-                  <p className="text-[12px] text-text-secondary">
-                    Incident:{" "}
-                    <Link
-                      href={`/officer/incidents/${plan.incidentId}`}
-                      className="font-mono font-medium text-primary hover:underline"
+                    <StatusBadge
+                      tone={
+                        plan.modelName.includes("fallback") ? "warning" : "info"
+                      }
                     >
-                      {matchedIncident?.code ?? plan.incidentId}
-                    </Link>{" "}
-                    · Division: {plan.divisionId}
-                  </p>
-
-                  <div className="space-y-2">
-                    {plan.recommendedCandidates.map((cand) => (
-                      <div
-                        key={cand.responderId}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 text-[12px]"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium text-foreground">
-                            {cand.teamName} · Score {cand.suitabilityScore} ·{" "}
-                            {(cand.distanceMeters / 1000).toFixed(1)} km (~
-                            {cand.estimatedTravelMinutes} min
-                            {cand.isStraightLineApprox
-                              ? ", straight-line approx"
-                              : ""}
-                            )
-                          </p>
-                          <p className="mt-0.5 text-text-secondary">
-                            {cand.reasons.join("; ")}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!matchedIncident) {
-                              setStatusMessage({
-                                tone: "warning",
-                                text: "Incident context is still syncing; open Incident Management to assign.",
-                              });
-                              return;
-                            }
-                            setDispatchTarget({
-                              incidentId: matchedIncident.id,
-                              incidentCode: matchedIncident.code,
-                              incidentLocation: matchedIncident.generalLocation,
-                              currentlyAssignedId:
-                                matchedIncident.assignedResponderId,
-                              defaultInstructions: `Dynamic reassessment dispatch (${plan.triggerReason}): proceed to ${matchedIncident.generalLocation}.`,
-                              candidateLabel: cand.teamName,
-                            });
-                          }}
-                          className="gs-btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-medium shrink-0"
-                        >
-                          <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Dispatch candidate</span>
-                        </button>
-                      </div>
-                    ))}
+                      {plan.modelName}
+                    </StatusBadge>
                   </div>
+                  <StatusBadge
+                    tone={
+                      plan.approvalStatus === "APPROVED"
+                        ? "success"
+                        : plan.approvalStatus === "REJECTED"
+                          ? "critical"
+                          : "warning"
+                    }
+                  >
+                    {plan.approvalStatus}
+                  </StatusBadge>
                 </div>
-              );
-            })}
+
+                <p className="text-[13px] text-foreground">
+                  {plan.situationSummary}
+                </p>
+
+                {plan.recommendedTeams.length > 0 ? (
+                  <div className="text-[12px] text-text-secondary">
+                    <span className="font-medium text-foreground">
+                      Recommended patrol teams:
+                    </span>{" "}
+                    {plan.recommendedTeams
+                      .map(
+                        (t) =>
+                          `${t.teamName ?? t.teamId}${t.suitabilityScore !== undefined ? ` (score ${t.suitabilityScore})` : ""}${t.estimatedEtaMinutes !== undefined ? ` ~${t.estimatedEtaMinutes} min` : ""}`,
+                      )
+                      .join(" · ")}
+                  </div>
+                ) : null}
+
+                {plan.communityAlertDraft ? (
+                  <p className="text-[12px] text-text-secondary rounded-md border border-border/60 bg-surface p-2">
+                    <span className="font-medium text-foreground">
+                      Draft Safety Alert ({plan.communityAlertDraft.language}):
+                    </span>{" "}
+                    {plan.communityAlertDraft.message}
+                  </p>
+                ) : null}
+
+                {plan.approvalStatus === "PENDING_REVIEW" ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        void handlePlanDecision(plan.planId, "APPROVED")
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Approve Plan
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        void handlePlanDecision(plan.planId, "REJECTED")
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-60"
+                    >
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reject Plan
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ))}
           </div>
         </SurfaceCard>
-      )}
+      ) : null}
 
-      {/* Member 4 Structured Commander Recommendations */}
-      <SurfaceCard elevation="raised" padding="md" className="space-y-4">
+      {/* 2. Division Situation Briefing */}
+      <SurfaceCard elevation="raised" padding="md" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[16px] font-semibold text-foreground">
-            Commander Recommendations ({visibleRecommendations.length})
-          </h2>
-          {targetIncident && (
-            <span className="font-mono text-[12px] text-text-muted">
-              Target: {targetIncident.code}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Division Situation Briefing
+            </h2>
+          </div>
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleGenerateBriefing()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-60"
+          >
+            {busyAction === "briefing"
+              ? "Generating Briefing..."
+              : "Generate Shift Briefing"}
+          </button>
         </div>
 
-        {loading ? (
-          <p className="text-[13px] text-text-secondary">
-            Loading stored Commander recommendations...
-          </p>
-        ) : visibleRecommendations.length === 0 ? (
-          <div className="gs-surface-soft rounded-xl p-5 text-center space-y-2">
-            <p className="text-[14px] font-medium text-foreground">
-              No Commander recommendations generated for this incident yet
+        {briefing ? (
+          <div className="space-y-2.5 text-[13px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-foreground">
+                {briefing.data.briefingTitle}
+              </span>
+              <div className="flex items-center gap-2">
+                <StatusBadge
+                  tone={
+                    briefing.data.overallThreatLevel === "CRITICAL"
+                      ? "critical"
+                      : briefing.data.overallThreatLevel === "HIGH"
+                        ? "warning"
+                        : "info"
+                  }
+                >
+                  Threat: {briefing.data.overallThreatLevel}
+                </StatusBadge>
+                <StatusBadge tone={briefing.fallbackUsed ? "warning" : "success"}>
+                  {briefing.fallbackUsed
+                    ? "Fallback Heuristic"
+                    : briefing.model ?? "Gemini"}
+                </StatusBadge>
+              </div>
+            </div>
+            <p className="text-foreground">{briefing.data.executiveBrief}</p>
+            <p className="text-[12px] text-text-secondary">
+              Patrol readiness: {briefing.data.patrolReadinessNotes}
             </p>
-            <p className="text-[12px] text-text-secondary max-w-lg mx-auto">
-              {isDemoData
-                ? "Click 'Generate Demo Advisory Preview' above to inspect Member 4's structured response options, settlement exposure breakdown, and approval workflow."
-                : "Click 'Run AI Commander Evaluation' above to evaluate the selected incident using Member 4's Gemini Commander service."}
-            </p>
+            {briefing.data.pendingHumanDecisions.length > 0 ? (
+              <ul className="list-disc pl-5 text-[12px] text-text-secondary">
+                {briefing.data.pendingHumanDecisions.map((d, idx) => (
+                  <li key={idx}>{d}</li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         ) : (
-          <div className="space-y-5">
-            {visibleRecommendations.map((rec) => {
-              const effectiveReview =
-                decisionOverrides[rec.recommendationId]?.status ??
-                rec.reviewStatus;
-              const decisionNote =
-                decisionOverrides[rec.recommendationId]?.note;
-              const matchedIncident =
-                incidents.find((inc) => inc.id === rec.incidentId) ??
-                targetIncident;
-
-              return (
-                <article
-                  key={rec.recommendationId}
-                  className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-4 shadow-floating"
-                >
-                  {/* Recommendation Header */}
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[12px] font-semibold text-primary">
-                          {rec.recommendationId}
-                        </span>
-                        <StatusBadge tone={priorityTone(rec.priority)} showDot>
-                          Priority: {rec.priority}
-                        </StatusBadge>
-                        <StatusBadge tone={reviewTone(effectiveReview)}>
-                          {effectiveReview.replaceAll("_", " ")}
-                        </StatusBadge>
-                      </div>
-                      <p className="text-[12px] text-text-muted font-mono gs-tabular">
-                        Incident: {matchedIncident?.code ?? rec.incidentId} ·
-                        Generated {formatShortTimestamp(rec.createdAt)}
-                      </p>
-                    </div>
-
-                    {/* Officer Governance Buttons */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={effectiveReview === "APPROVED"}
-                        onClick={() =>
-                          setPendingDecision({
-                            recommendationId: rec.recommendationId,
-                            decision: "APPROVED",
-                          })
-                        }
-                        className="gs-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium disabled:opacity-50"
-                      >
-                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Approve Plan</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={effectiveReview === "REJECTED"}
-                        onClick={() =>
-                          setPendingDecision({
-                            recommendationId: rec.recommendationId,
-                            decision: "REJECTED",
-                          })
-                        }
-                        className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium text-danger disabled:opacity-50"
-                      >
-                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Reject</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Situation Summary & Reasoning */}
-                  <div className="space-y-2">
-                    <p className="text-[14px] font-medium text-foreground leading-relaxed">
-                      {rec.situationSummary}
-                    </p>
-                    <p className="text-[12px] text-text-secondary leading-relaxed">
-                      <strong>Reasoning:</strong> {rec.reasoning}
-                    </p>
-                    {decisionNote && (
-                      <p className="rounded-lg border border-border bg-surface-secondary/70 px-3 py-2 text-[12px] text-foreground">
-                        <strong>Officer decision note:</strong> {decisionNote}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Affected Settlements */}
-                  {rec.affectedSettlements.length > 0 && (
-                    <div className="space-y-2">
-                      <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-1.5">
-                        <Home className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                        Affected Settlements ({rec.affectedSettlements.length})
-                      </h3>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {rec.affectedSettlements.map((settlement) => (
-                          <div
-                            key={settlement.villageId}
-                            className="gs-surface-soft rounded-xl p-3 text-[12px] space-y-1"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-foreground">
-                                {settlement.name}
-                              </span>
-                              <StatusBadge
-                                tone={priorityTone(settlement.exposureLevel)}
-                              >
-                                {settlement.exposureLevel}
-                              </StatusBadge>
-                            </div>
-                            {settlement.distanceKm !== undefined && (
-                              <p className="font-mono text-[11px] text-olive gs-tabular">
-                                Est. proximity: {settlement.distanceKm.toFixed(1)} km
-                              </p>
-                            )}
-                            {settlement.exposureNotes && (
-                              <p className="text-text-secondary">
-                                {settlement.exposureNotes}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Structured Response Options (Patrol Proposals & Alert Drafts) */}
-                  {rec.responseOptions.length > 0 && (
-                    <div className="space-y-3">
-                      <h3 className="text-[13px] font-semibold text-foreground">
-                        Response Options Requiring Officer Approval
-                      </h3>
-                      <div className="space-y-3">
-                        {rec.responseOptions.map((option) => (
-                          <div
-                            key={option.optionId}
-                            className={`rounded-xl border p-3.5 space-y-3 ${
-                              option.isRecommendedOption
-                                ? "border-[#B7D0BC] bg-primary-soft/25"
-                                : "border-border bg-surface-secondary/40"
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[14px] font-semibold text-foreground">
-                                {option.title}
-                              </span>
-                              {option.isRecommendedOption && (
-                                <StatusBadge tone="success">
-                                  Suggested Primary Option
-                                </StatusBadge>
-                              )}
-                            </div>
-
-                            <p className="text-[13px] text-text-secondary leading-relaxed">
-                              {option.description}
-                            </p>
-
-                            {option.tradeoffs.length > 0 && (
-                              <ul className="list-disc pl-5 text-[12px] text-text-secondary space-y-0.5">
-                                {option.tradeoffs.map((t, i) => (
-                                  <li key={i}>{t}</li>
-                                ))}
-                              </ul>
-                            )}
-
-                            {/* Patrol Proposals */}
-                            {option.patrolProposals.length > 0 && (
-                              <div className="space-y-2 border-t border-border-subtle pt-2.5">
-                                <p className="text-[12px] font-semibold text-foreground">
-                                  Patrol Assignment Proposals
-                                </p>
-                                {option.patrolProposals.map((prop) => (
-                                  <div
-                                    key={prop.proposalId}
-                                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 text-[12px]"
-                                  >
-                                    <div className="space-y-0.5 min-w-0">
-                                      <p className="font-medium text-foreground">
-                                        Unit {prop.callSign}
-                                        {prop.estimatedEtaMinutes !== undefined
-                                          ? ` · ~${prop.estimatedEtaMinutes} min ETA`
-                                          : ""}
-                                      </p>
-                                      <p className="text-text-secondary">
-                                        {prop.objective}
-                                      </p>
-                                      <p className="text-[11px] text-text-muted">
-                                        {prop.rationale}
-                                      </p>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        openDispatchForProposal(
-                                          rec.incidentId,
-                                          prop,
-                                        )
-                                      }
-                                      className="gs-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium shrink-0"
-                                    >
-                                      <Radio
-                                        className="h-3.5 w-3.5"
-                                        aria-hidden="true"
-                                      />
-                                      <span>Review &amp; Dispatch</span>
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            {/* Community Alert Drafts */}
-                            {option.alertDrafts.length > 0 && (
-                              <div className="space-y-2 border-t border-border-subtle pt-2.5">
-                                <p className="text-[12px] font-semibold text-foreground">
-                                  Community Safety Alert Drafts
-                                </p>
-                                {option.alertDrafts.map((draft) => (
-                                  <div
-                                    key={draft.draftId}
-                                    className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 text-[12px]"
-                                  >
-                                    <div className="space-y-1 min-w-0 flex-1">
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <span className="font-semibold text-foreground">
-                                          {draft.headline}
-                                        </span>
-                                        <StatusBadge
-                                          tone={priorityTone(draft.severity)}
-                                        >
-                                          {draft.severity}
-                                        </StatusBadge>
-                                      </div>
-                                      <p className="text-text-secondary">
-                                        {draft.messageBody}
-                                      </p>
-                                      <p className="text-[11px] text-text-muted">
-                                        Target areas:{" "}
-                                        {draft.targetVillageIds.join(", ")}
-                                      </p>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPendingAlertPublish({
-                                          incidentId: rec.incidentId,
-                                          draft,
-                                        })
-                                      }
-                                      className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium text-primary shrink-0"
-                                    >
-                                      <Bell
-                                        className="h-3.5 w-3.5"
-                                        aria-hidden="true"
-                                      />
-                                      <span>Approve &amp; Publish Alert</span>
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Evidence References */}
-                  {rec.evidenceReferences.length > 0 && (
-                    <div className="border-t border-border-subtle pt-3 text-[12px]">
-                      <p className="font-medium text-text-secondary mb-1.5">
-                        Grounded Evidence References
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {rec.evidenceReferences.map((ref, idx) => (
-                          <span
-                            key={`${ref.referenceId}-${idx}`}
-                            title={ref.summary}
-                            className="gs-surface-soft rounded-lg px-2.5 py-1 text-[11px] font-mono text-foreground"
-                          >
-                            {ref.sourceType}: {ref.referenceId}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
+          <p className="text-[13px] text-text-secondary">
+            Click &ldquo;Generate Shift Briefing&rdquo; to compile active
+            incidents, pending sightings, responder availability, and road
+            obstructions across Odisha Forest Division.
+          </p>
         )}
       </SurfaceCard>
 
-      {/* Responder Dispatch Confirmation Modal */}
-      {dispatchTarget && (
-        <ResponderAssignmentModal
-          open={Boolean(dispatchTarget)}
-          incidentCode={dispatchTarget.incidentCode}
-          incidentLocation={dispatchTarget.incidentLocation}
-          currentlyAssignedId={dispatchTarget.currentlyAssignedId}
-          initialInstructions={dispatchTarget.defaultInstructions}
-          responders={responders}
-          isDemo={isDemoData}
-          onClose={() => setDispatchTarget(null)}
-          onAssign={async ({ responderId, instructions }) => {
-            const res = await assignResponder({
-              incidentId: dispatchTarget.incidentId,
-              responderId,
-              instructions,
-            });
-            if (res.ok) {
-              setStatusMessage({
-                tone: "success",
-                text: `Officer-approved patrol dispatch confirmed for ${dispatchTarget.incidentCode}.`,
-              });
-              return { ok: true };
-            }
-            return { ok: false, errorMessage: res.error.message };
-          }}
-        />
-      )}
+      {/* Real-time Member 3 Reassessment Signals */}
+      {realtime.aiPlanEvents.length > 0 ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Live Socket.IO Reassessment Signals (`ai:plan:revised`)
+            </h2>
+          </div>
+          <div className="space-y-2">
+            {realtime.aiPlanEvents.map((plan) => (
+              <div
+                key={plan.eventId}
+                className="rounded-lg border border-warning/40 bg-warning/10 p-3 space-y-1 text-[12px]"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-foreground">
+                    {plan.triggerReason}
+                  </span>
+                  <StatusBadge tone="warning">Officer Approval Required</StatusBadge>
+                </div>
+                <p className="text-text-secondary">
+                  Incident {plan.incidentId} ·{" "}
+                  {new Date(plan.timestamp).toLocaleTimeString()}
+                </p>
+              </div>
+            ))}
+          </div>
+        </SurfaceCard>
+      ) : null}
 
-      {/* Alert Publish Confirmation Modal */}
-      {pendingAlertPublish && (
-        <ActionConfirmationDialog
-          open={Boolean(pendingAlertPublish)}
-          title="Approve & Publish Community Safety Alert"
-          description={`Confirm publishing "${pendingAlertPublish.draft.headline}" to communities near ${pendingAlertPublish.draft.targetVillageIds.join(", ")}. Coordinates remain redacted.`}
-          confirmLabel="Approve & Publish"
-          isDemo={isDemoData}
-          noteLabel="Optional officer guidance addendum"
-          notePlaceholder="Optional local clarification..."
-          onCancel={() => setPendingAlertPublish(null)}
-          onConfirm={handleConfirmPublishAlert}
-        />
-      )}
+      {/* 3. AI Audit Logs & Fallback History */}
+      <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-semibold text-foreground">
+            AI Audit Logs &amp; Persisted Evidence Analyses
+          </h2>
+          <span className="text-[11px] text-text-muted">
+            Policy: {auditBundle?.geminiStatus?.fallbackPolicy ?? "deterministic_fallback"}
+          </span>
+        </div>
 
-      {/* Recommendation Review Decision Confirmation Modal */}
-      {pendingDecision && (
-        <ActionConfirmationDialog
-          open={Boolean(pendingDecision)}
-          title={
-            pendingDecision.decision === "APPROVED"
-              ? "Approve AI Commander Plan"
-              : "Reject AI Commander Plan"
-          }
-          description={
-            pendingDecision.decision === "APPROVED"
-              ? "Record officer approval for this advisory recommendation in the active session before executing dispatches or alerts."
-              : "Record why this AI Commander plan is rejected so human review rationale stays clear."
-          }
-          confirmLabel={
-            pendingDecision.decision === "APPROVED"
-              ? "Confirm Approval"
-              : "Confirm Rejection"
-          }
-          confirmTone={
-            pendingDecision.decision === "REJECTED" ? "danger" : "primary"
-          }
-          requireNote={pendingDecision.decision === "REJECTED"}
-          noteLabel="Officer decision note"
-          notePlaceholder="Document rationale for accepting or rejecting this plan..."
-          isDemo={isDemoData}
-          onCancel={() => setPendingDecision(null)}
-          onConfirm={async (note) => {
-            setDecisionOverrides((prev) => ({
-              ...prev,
-              [pendingDecision.recommendationId]: {
-                status: pendingDecision.decision,
-                note: note || undefined,
-              },
-            }));
-            setStatusMessage({
-              tone:
-                pendingDecision.decision === "APPROVED" ? "success" : "info",
-              text: `Recorded officer ${pendingDecision.decision.toLowerCase()} decision for recommendation ${pendingDecision.recommendationId} in session view.`,
-            });
-            setPendingDecision(null);
-          }}
-        />
-      )}
+        {!auditBundle ||
+        (auditBundle.operationAudits.length === 0 &&
+          auditBundle.persistedAnalyses.length === 0) ? (
+          <p className="text-[13px] text-text-secondary">
+            No AI operation audits recorded in this runtime yet. Run any
+            evaluation, briefing, or summary above to inspect audit entries.
+          </p>
+        ) : (
+          <div className="space-y-2 text-[12px]">
+            {auditBundle.operationAudits.slice(0, 10).map((entry) => (
+              <div
+                key={entry.auditId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 px-3 py-2"
+              >
+                <div>
+                  <span className="font-semibold text-foreground">
+                    {entry.operation}
+                  </span>
+                  <span className="ml-2 text-text-secondary">
+                    {entry.model} · {entry.processingTime}ms
+                  </span>
+                  {entry.outputSummary ? (
+                    <p className="text-[11px] text-text-muted">
+                      {entry.outputSummary}
+                    </p>
+                  ) : null}
+                </div>
+                <StatusBadge
+                  tone={
+                    entry.model.includes("fallback")
+                      ? "warning"
+                      : entry.success
+                        ? "success"
+                        : "critical"
+                  }
+                >
+                  {entry.errorCode ?? entry.status}
+                </StatusBadge>
+              </div>
+            ))}
+
+            {auditBundle.persistedAnalyses.slice(0, 5).map((dbRow) => (
+              <div
+                key={dbRow.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-surface-secondary/30 px-3 py-2"
+              >
+                <div>
+                  <span className="font-medium text-foreground">
+                    Supabase AIAnalysis ({dbRow.modelName ?? "gemini"})
+                  </span>
+                  <p className="text-[11px] text-text-secondary">
+                    {dbRow.summary ?? `Report ${dbRow.reportId}`}
+                  </p>
+                </div>
+                <StatusBadge tone="info">{dbRow.status}</StatusBadge>
+              </div>
+            ))}
+          </div>
+        )}
+      </SurfaceCard>
     </div>
   );
 }
