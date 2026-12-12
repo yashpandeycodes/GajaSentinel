@@ -259,11 +259,11 @@ export function Sidebar({
     <>
       {/* Desktop & Tablet persistent collapsible sidebar */}
       <aside
-        className={`hidden md:block shrink-0 transition-[width] duration-200 ease-out ${
+        className={`hidden md:block h-full shrink-0 transition-[width] duration-200 ease-out ${
           collapsed ? "w-[68px]" : "w-[232px]"
         }`}
       >
-        <div className="sticky top-0 h-screen">
+        <div className="h-full">
           <SidebarContent
             navigation={navigation}
             userSummary={userSummary}
