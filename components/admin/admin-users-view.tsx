@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Users } from "lucide-react";
+import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
+import { useAuth } from "@/hooks/use-auth";
+import { useShell } from "@/hooks/use-shell";
 import { API_ENDPOINTS } from "@/lib/api/endpoints";
 
 type AdminUserDto = {
@@ -22,9 +25,25 @@ type AdminUserDto = {
 };
 
 export function AdminUsersView() {
+  const { session } = useAuth();
+  const { state: shellState } = useShell();
+  const isDemo = Boolean(session?.isDemo);
   const [users, setUsers] = useState<AdminUserDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isDemo);
   const [error, setError] = useState<string | null>(null);
+
+  const effectiveUsers = useMemo(() => {
+    if (isDemo) return [];
+    const q = shellState.searchQuery.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) =>
+      `${u.name} ${u.email} ${u.role} ${u.responderProfile?.division ?? ""}`
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [isDemo, users, shellState.searchQuery]);
+  const effectiveLoading = isDemo ? false : loading;
+  const effectiveError = isDemo ? null : error;
 
   const fetchUsersDirectory = useCallback(async () => {
     const res = await fetch(API_ENDPOINTS.admin.users, {
@@ -57,6 +76,7 @@ export function AdminUsersView() {
   }, [fetchUsersDirectory]);
 
   useEffect(() => {
+    if (isDemo) return;
     let active = true;
     void fetchUsersDirectory().then((result) => {
       if (!active) return;
@@ -67,7 +87,7 @@ export function AdminUsersView() {
     return () => {
       active = false;
     };
-  }, [fetchUsersDirectory]);
+  }, [isDemo, fetchUsersDirectory]);
 
   return (
     <div className="space-y-5">
@@ -95,9 +115,13 @@ export function AdminUsersView() {
         </button>
       </header>
 
-      {error ? (
+      {isDemo && (
+        <SampleDataNotice label="Demo Mode · Live PostgreSQL user provisioning directory (/api/v1/admin/users) requires an authenticated backend Admin session." />
+      )}
+
+      {effectiveError ? (
         <SurfaceCard elevation="soft" padding="md">
-          <p className="text-[13px] text-danger">{error}</p>
+          <p className="text-[13px] text-danger">{effectiveError}</p>
         </SurfaceCard>
       ) : null}
 
@@ -105,14 +129,18 @@ export function AdminUsersView() {
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-primary" aria-hidden="true" />
           <h2 className="text-[15px] font-semibold text-foreground">
-            Registered Platform Users ({users.length})
+            Registered Platform Users ({effectiveUsers.length})
           </h2>
         </div>
 
-        {loading ? (
+        {effectiveLoading ? (
           <p className="text-[13px] text-text-secondary">Loading user roster...</p>
-        ) : users.length === 0 ? (
-          <p className="text-[13px] text-text-secondary">No users found.</p>
+        ) : effectiveUsers.length === 0 ? (
+          <p className="text-[13px] text-text-secondary">
+            {isDemo
+              ? "No live database users loaded while in Demo Mode."
+              : "No users found."}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[13px]">
@@ -126,7 +154,7 @@ export function AdminUsersView() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((user) => (
+                {effectiveUsers.map((user) => (
                   <tr key={user.id} className="border-b border-border/60">
                     <td className="py-2.5 pr-4 font-medium text-foreground">
                       {user.name}

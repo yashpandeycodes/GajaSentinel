@@ -16,6 +16,7 @@ import { getCitizenMessages } from "@/lib/i18n/citizen-messages";
 import type { UserRole } from "@/types";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { AccountMenu } from "./account-menu";
+import { NotificationMenu } from "./notification-menu";
 
 interface FieldShellProps {
   role: Extract<UserRole, "CITIZEN" | "RESPONDER">;
@@ -137,6 +138,7 @@ export function FieldShell({ role, children }: FieldShellProps) {
               </div>
             )}
 
+            <NotificationMenu workspaceRole={role} />
             <ThemeToggle className="!h-9 !w-9" />
             <AccountMenu workspaceRole={role} />
           </div>

@@ -144,8 +144,8 @@ export function IncidentManagementView() {
   return (
     <div className="space-y-5">
       {/* Editorial Page Header */}
-      <header className="flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
+      <header className="flex flex-col gap-4 border-b border-border pb-5 xl:flex-row xl:items-end xl:justify-between">
+        <div className="min-w-0">
           <p className="text-[13px] font-medium text-primary">
             Forest Officer · Command & Triage
           </p>
@@ -158,7 +158,7 @@ export function IncidentManagementView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 xl:shrink-0">
           {isDemoData && (
             <SampleDataNotice label="Demonstration workflow · Local session state" />
           )}
@@ -268,7 +268,7 @@ export function IncidentManagementView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
           <select
             aria-label="Filter by priority"
             value={filters.priority}
@@ -279,7 +279,7 @@ export function IncidentManagementView() {
               }));
               setCurrentPage(1);
             }}
-            className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            className="gs-surface-recessed h-9 w-full min-w-0 rounded-xl px-2.5 text-[12px] text-foreground"
           >
             <option value="ALL">All priorities</option>
             {(Object.keys(INCIDENT_PRIORITY_CONFIG) as IncidentPriority[]).map(
@@ -303,7 +303,7 @@ export function IncidentManagementView() {
               }));
               setCurrentPage(1);
             }}
-            className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            className="gs-surface-recessed h-9 w-full min-w-0 rounded-xl px-2.5 text-[12px] text-foreground"
           >
             <option value="ALL">All verification</option>
             {(
@@ -329,7 +329,7 @@ export function IncidentManagementView() {
               }));
               setCurrentPage(1);
             }}
-            className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            className="gs-surface-recessed h-9 w-full min-w-0 rounded-xl px-2.5 text-[12px] text-foreground"
           >
             <option value="ALL">All operations</option>
             {(Object.keys(OPERATIONAL_STATUS_CONFIG) as OperationalStatus[]).map(
@@ -354,7 +354,7 @@ export function IncidentManagementView() {
               }));
               setCurrentPage(1);
             }}
-            className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            className="gs-surface-recessed h-9 w-full min-w-0 rounded-xl px-2.5 text-[12px] text-foreground"
           >
             <option value="ALL">All assignments</option>
             <option value="ASSIGNED">Assigned only</option>
@@ -371,7 +371,7 @@ export function IncidentManagementView() {
               }));
               setCurrentPage(1);
             }}
-            className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            className="gs-surface-recessed h-9 w-full min-w-0 rounded-xl px-2.5 text-[12px] text-foreground"
           >
             <option value="ALL">All areas</option>
             {districtOptions.map((area) => (
@@ -391,7 +391,7 @@ export function IncidentManagementView() {
               }));
               setCurrentPage(1);
             }}
-            className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            className="gs-surface-recessed h-9 w-full min-w-0 rounded-xl px-2.5 text-[12px] text-foreground"
           >
             <option value="ALL">Any time</option>
             <option value="LAST_24H">Last 24 hours</option>
@@ -461,7 +461,7 @@ export function IncidentManagementView() {
           <SurfaceCard
             elevation="raised"
             padding="sm"
-            className="hidden md:block overflow-hidden"
+            className="hidden lg:block overflow-hidden min-w-0"
           >
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-[13px]">
@@ -567,8 +567,8 @@ export function IncidentManagementView() {
             </div>
           </SurfaceCard>
 
-          {/* Mobile Responsive Card View */}
-          <div className="space-y-3 md:hidden">
+          {/* Mobile & Tablet Responsive Card View */}
+          <div className="space-y-3 lg:hidden">
             {pagedIncidents.map((inc) => (
               <SurfaceCard
                 key={inc.id}

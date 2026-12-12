@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Database, Radio, RefreshCw, Sparkles } from "lucide-react";
+import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
+import { useAuth } from "@/hooks/use-auth";
 import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import { useRealtime } from "@/providers/realtime-provider";
 
@@ -34,7 +36,9 @@ type HealthSnapshot = {
 };
 
 export function AdminSettingsView() {
+  const { session } = useAuth();
   const realtime = useRealtime();
+  const isDemo = Boolean(session?.isDemo);
   const [health, setHealth] = useState<HealthSnapshot>({});
   const [loading, setLoading] = useState(true);
 
@@ -109,6 +113,10 @@ export function AdminSettingsView() {
           Check Diagnostics
         </button>
       </header>
+
+      {isDemo && (
+        <SampleDataNotice label="Demo Mode · Admin DB diagnostics (/api/v1/admin/users) require an authenticated backend Admin cookie; policy defaults below are read-only." />
+      )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <SurfaceCard elevation="raised" padding="md" className="space-y-2">
@@ -190,11 +198,14 @@ export function AdminSettingsView() {
       </div>
 
       <SurfaceCard elevation="soft" padding="md" className="space-y-2">
-        <div className="flex items-center gap-2">
-          <Activity className="h-4 w-4 text-text-secondary" aria-hidden="true" />
-          <span className="text-[13px] font-semibold text-foreground">
-            Privacy &amp; Safety Policies Enforced
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-text-secondary" aria-hidden="true" />
+            <span className="text-[13px] font-semibold text-foreground">
+              Privacy &amp; Safety Policies Enforced
+            </span>
+          </div>
+          <StatusBadge tone="neutral">Read-only system defaults</StatusBadge>
         </div>
         <ul className="list-disc pl-5 text-[12px] text-text-secondary space-y-1">
           <li>
@@ -210,6 +221,10 @@ export function AdminSettingsView() {
             Officer approval prior to team dispatch.
           </li>
         </ul>
+        <p className="text-[11px] text-text-muted pt-1">
+          Editable system-wide configuration overrides are currently unavailable
+          because no backend admin settings persistence endpoint exists yet.
+        </p>
       </SurfaceCard>
     </div>
   );

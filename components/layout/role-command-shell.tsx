@@ -18,7 +18,12 @@ function RoleCommandShellInner({ role, children }: RoleCommandShellProps) {
   const navigation = getNavigationForRole(role);
   const roleDef = getRoleDefinition(role);
 
-  const allItems = navigation.sections.flatMap((section) => section.items);
+  const allItems = [
+    ...navigation.sections.flatMap((section) => section.items),
+    ...(navigation.settingsItem.availability === "available"
+      ? [navigation.settingsItem]
+      : []),
+  ];
   const exactItem = allItems.find((item) => item.href === pathname);
   const parentItem = !exactItem
     ? allItems.find(

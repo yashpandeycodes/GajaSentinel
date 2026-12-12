@@ -94,7 +94,7 @@ export function DashboardShell({
           onOpenMobileNav={() => setMobileNavOpen(true)}
         />
 
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="flex-1 min-w-0 p-4 sm:p-6">
           <div className="mx-auto max-w-[1480px]">
             <RoleRouteGuard workspaceRole={navigation.role}>
               {children}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Bell,
@@ -45,6 +45,17 @@ export function CitizenDashboard() {
     null,
   );
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedReport) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedReport(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedReport]);
 
   const userName =
     session?.user.fullName ?? messages.dashboard.greetingDefaultName;
@@ -320,6 +331,7 @@ export function CitizenDashboard() {
                 localityLabel={messages.alerts.localityLabel}
                 publishedLabel={messages.alerts.publishedLabel}
                 guidanceHeading={messages.alerts.guidanceHeading}
+                sampleTagLabel={messages.alerts.sampleAlertLabel}
                 expanded={isExpanded}
                 actionLabel={
                   isExpanded

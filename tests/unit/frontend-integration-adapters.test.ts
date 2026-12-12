@@ -241,4 +241,71 @@ describe("Integrated Frontend Adapters & Realtime Bridge", () => {
       }),
     );
   });
+
+  it("ApiOperationsAdapter maps media URLs on sightings and guards report: prefix before Commander evaluation", async () => {
+    const adapter = new ApiOperationsAdapter();
+
+    const guardedRes = await adapter.requestDemoAssessmentPreview({
+      incidentId: "report:rep-pending-1",
+      actor: OFFICER_USER,
+    });
+    expect(guardedRes.ok).toBe(false);
+    if (!guardedRes.ok) {
+      expect(guardedRes.error.code).toBe("INVALID_TRANSITION");
+    }
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, incidents: [] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            reports: [
+              {
+                id: "rep-media-1",
+                reporterId: "cit-1",
+                description: "Herd photographed near paddy bund",
+                latitude: 20.84,
+                longitude: 85.11,
+                village: "Kapilas",
+                district: "Dhenkanal",
+                imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/elephant.jpg",
+                audioUrl: "https://res.cloudinary.com/demo/video/upload/v1/note.webm",
+                status: "SUBMITTED",
+                observedAt: "2026-12-12T08:00:00.000Z",
+                createdAt: "2026-12-12T08:02:00.000Z",
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, responders: [] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, assignments: [] }), {
+          status: 200,
+        }),
+      );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const workspaceRes = await adapter.loadWorkspace();
+    expect(workspaceRes.ok).toBe(true);
+    if (workspaceRes.ok) {
+      expect(workspaceRes.data.sightings[0].photoPreviewUrl).toBe(
+        "https://res.cloudinary.com/demo/image/upload/v1/elephant.jpg",
+      );
+      expect(workspaceRes.data.sightings[0].audioPreviewUrl).toBe(
+        "https://res.cloudinary.com/demo/video/upload/v1/note.webm",
+      );
+    }
+  });
 });
