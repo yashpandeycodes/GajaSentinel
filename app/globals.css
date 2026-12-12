@@ -59,6 +59,53 @@
   --transition-base: 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
+html.dark {
+  color-scheme: dark;
+
+  /* Unified Charcoal-Slate Base for Authentic Dark Neumorphism */
+  --background: #1b201d;
+  --sidebar: #181d1a;
+  --surface: #1b201d;
+  --surface-secondary: #1e2420;
+  --surface-recessed: #171c19;
+
+  /* Restrained Forest Accent */
+  --primary: #2b6e50;
+  --primary-hover: #33805d;
+  --primary-soft: rgba(43, 110, 80, 0.16);
+
+  --sage: #7a9480;
+  --olive: #87967a;
+
+  /* Typography */
+  --foreground: #ecefe9;
+  --text-secondary: #a8b2aa;
+  --text-muted: #7b867d;
+
+  /* Subtle Hairlines */
+  --border: #272f2a;
+  --border-subtle: #222925;
+
+  /* Contextual Semantic Colours */
+  --success: #3e9c6d;
+  --warning: #d4943a;
+  --danger: #d65a5e;
+  --info: #5a87c2;
+
+  /* Authentic Neutral Dark Neumorphic Shadows (Tight, Crisp Blur Radius) */
+  --shadow-raised:
+    4px 4px 8px #101412,
+    -3px -3px 7px #242b27;
+  --shadow-recessed:
+    inset 3px 3px 6px #101412,
+    inset -2px -2px 5px #242b27;
+  --shadow-floating:
+    3px 3px 7px #101412,
+    -3px -3px 6px #242b27;
+
+  --focus-ring: 0 0 0 2px #1b201d, 0 0 0 4px rgba(43, 110, 80, 0.55);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-sidebar: var(--sidebar);
@@ -240,6 +287,83 @@
 }
 
 .gs-btn-secondary:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: var(--shadow-recessed);
+}
+
+/* Dark Mode Surface Overrides — Authentic Tactile Dark Neumorphism */
+html.dark .gs-surface-raised {
+  border: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+html.dark .gs-surface-soft {
+  border: 1px solid rgba(255, 255, 255, 0.025);
+  box-shadow:
+    2px 2px 5px #111513,
+    -2px -2px 5px #242b27;
+}
+
+html.dark .gs-surface-recessed {
+  border: 1px solid rgba(0, 0, 0, 0.22);
+}
+
+html.dark .gs-surface-recessed:focus-within {
+  background-color: var(--surface);
+  box-shadow:
+    inset 3px 3px 6px #101412,
+    inset -2px -2px 5px #242b27,
+    var(--focus-ring);
+}
+
+html.dark .gs-floating {
+  border: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+html.dark .gs-floating:hover:not(:disabled) {
+  background-color: #1e2420;
+  box-shadow:
+    5px 5px 9px #101412,
+    -4px -4px 8px #262e29;
+}
+
+html.dark .gs-btn-primary {
+  background: var(--primary);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    3px 3px 7px #101412,
+    -3px -3px 6px #242b27,
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark .gs-btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  box-shadow:
+    4px 4px 8px #0e1210,
+    -3px -3px 7px #262e29,
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+html.dark .gs-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow:
+    inset 2px 2px 5px #113022,
+    inset -2px -2px 4px #388b65;
+}
+
+html.dark .gs-btn-secondary {
+  background-color: var(--surface);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  box-shadow: var(--shadow-floating);
+}
+
+html.dark .gs-btn-secondary:hover:not(:disabled) {
+  background-color: #1e2420;
+  box-shadow:
+    5px 5px 9px #101412,
+    -4px -4px 8px #262e29;
+}
+
+html.dark .gs-btn-secondary:active:not(:disabled) {
   transform: translateY(0.5px);
   box-shadow: var(--shadow-recessed);
 }

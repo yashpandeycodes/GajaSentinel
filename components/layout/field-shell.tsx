@@ -14,6 +14,7 @@ import { SITE_CONFIG } from "@/config/site";
 import { useLocale } from "@/hooks/use-locale";
 import { getCitizenMessages } from "@/lib/i18n/citizen-messages";
 import type { UserRole } from "@/types";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { AccountMenu } from "./account-menu";
 
 interface FieldShellProps {
@@ -136,6 +137,7 @@ export function FieldShell({ role, children }: FieldShellProps) {
               </div>
             )}
 
+            <ThemeToggle className="!h-9 !w-9" />
             <AccountMenu workspaceRole={role} />
           </div>
         </div>
