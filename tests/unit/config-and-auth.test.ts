@@ -168,6 +168,29 @@ describe('Config (loadEnv) and Auth Verifiers', () => {
       });
     });
 
+    it('accepts uppercase Member 2 role enums and division/name claim aliases', async () => {
+      const verifier = new HmacJwtAuthVerifier(VALID_SECRET);
+      const token = signHs256Jwt(
+        {
+          sub: 'user-off-202',
+          role: 'OFFICER',
+          division: 'div-dhenkanal',
+          name: 'Range Officer',
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        },
+        VALID_SECRET,
+      );
+
+      const user = await verifier.verifyToken(token);
+      expect(user).toEqual({
+        userId: 'user-off-202',
+        role: 'officer',
+        divisionId: 'div-dhenkanal',
+        responderId: undefined,
+        displayName: 'Range Officer',
+      });
+    });
+
     it('rejects missing token with UNAUTHENTICATED', async () => {
       const verifier = new HmacJwtAuthVerifier(VALID_SECRET);
       await expect(verifier.verifyToken('')).rejects.toMatchObject({

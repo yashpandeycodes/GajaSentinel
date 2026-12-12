@@ -108,6 +108,10 @@ describe.skipIf(!RUN_LIVE)('Live Docker Containers (Redis 7 + PostGIS 16)', () =
       NODE_ENV: 'test',
       LOG_LEVEL: 'silent',
       AUTH_PROVIDER_MODE: 'mock',
+      DATABASE_URL:
+        process.env.LIVE_DOCKER_DATABASE_URL ??
+        'postgresql://gajasentinel:gajasentinel_dev_only@localhost:5432/gajasentinel',
+      REDIS_URL: process.env.LIVE_DOCKER_REDIS_URL ?? 'redis://localhost:6379',
       REDIS_KEY_PREFIX: `gs-live-${testSuffix}`,
       REDIS_ENABLE_ADAPTER: 'true',
       GPS_MIN_BROADCAST_INTERVAL_MS: '0',

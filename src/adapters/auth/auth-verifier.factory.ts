@@ -11,16 +11,28 @@ const VALID_ROLES = new Set<UserRole>(['citizen', 'officer', 'responder', 'admin
 
 function assertValidUserClaims(raw: Record<string, unknown>): AuthenticatedUser {
   const userId = typeof raw.userId === 'string' ? raw.userId : typeof raw.sub === 'string' ? raw.sub : '';
-  const role = raw.role as UserRole;
-  const divisionId = typeof raw.divisionId === 'string' ? raw.divisionId : '';
-  const responderId = typeof raw.responderId === 'string' && raw.responderId.length > 0 ? raw.responderId : undefined;
-  const displayName = typeof raw.displayName === 'string' ? raw.displayName : undefined;
+  const normalizedRole =
+    typeof raw.role === 'string' ? (raw.role.trim().toLowerCase() as UserRole) : ('' as UserRole);
+  const divisionId =
+    typeof raw.divisionId === 'string'
+      ? raw.divisionId
+      : typeof raw.division === 'string'
+        ? raw.division
+        : '';
+  const responderId =
+    typeof raw.responderId === 'string' && raw.responderId.length > 0 ? raw.responderId : undefined;
+  const displayName =
+    typeof raw.displayName === 'string'
+      ? raw.displayName
+      : typeof raw.name === 'string'
+        ? raw.name
+        : undefined;
 
-  if (!userId || !divisionId || !VALID_ROLES.has(role)) {
+  if (!userId || !divisionId || !VALID_ROLES.has(normalizedRole)) {
     throw new AuthVerificationError('INVALID_TOKEN', 'Token claims missing required userId, divisionId, or valid role.');
   }
 
-  return { userId, role, divisionId, responderId, displayName };
+  return { userId, role: normalizedRole, divisionId, responderId, displayName };
 }
 
 /**
