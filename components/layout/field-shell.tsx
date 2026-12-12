@@ -156,7 +156,9 @@ export function FieldShell({ role, children }: FieldShellProps) {
                 <span>{citizenMessages.localeNotice}</span>
               </div>
             )}
-            {children}
+            <div key={pathname} className="gs-animate-fade-up">
+              {children}
+            </div>
           </RoleRouteGuard>
         </div>
       </main>
