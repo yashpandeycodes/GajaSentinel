@@ -21,10 +21,10 @@
   --sage: #8DAA91;
   --olive: #68785B;
 
-  /* Typography */
-  --foreground: #1D261E;
-  --text-secondary: #566259;
-  --text-muted: #6C776E;
+  /* Typography — High-Readability Light Mode Contrast */
+  --foreground: #182019;
+  --text-secondary: #47534a;
+  --text-muted: #5b675e;
 
   /* Hairlines & Borders */
   --border: #D7DDD4;
@@ -70,17 +70,17 @@ html.dark {
   --surface-recessed: #191b1f;
 
   /* Forest Emerald Accent */
-  --primary: #2e8b62;
-  --primary-hover: #379e70;
-  --primary-soft: rgba(46, 139, 98, 0.16);
+  --primary: #34966a;
+  --primary-hover: #3eae7b;
+  --primary-soft: rgba(52, 150, 106, 0.16);
 
-  --sage: #7fa388;
-  --olive: #8ea082;
+  --sage: #8ab093;
+  --olive: #9bad8f;
 
-  /* Typography */
-  --foreground: #f1f4f2;
-  --text-secondary: #a8b2ac;
-  --text-muted: #7b857f;
+  /* Typography — High-Readability Dark Mode Contrast */
+  --foreground: #f3f6f4;
+  --text-secondary: #b8c2bc;
+  --text-muted: #929d96;
 
   /* Subtle Structural Hairlines */
   --border: #2d3238;

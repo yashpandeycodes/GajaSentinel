@@ -12,8 +12,8 @@ export function SessionStatusBanner({ error }: SessionStatusBannerProps) {
   const isNetwork = error.code === "NETWORK_ERROR";
 
   const containerClasses = isWarning
-    ? "bg-[#F8F0DF] border-[#EAD7B1] text-[#7D5112]"
-    : "bg-[#F9EAEA] border-[#ECCACA] text-[#8E2B2B]";
+    ? "bg-[#F8F0DF] border-[#EAD7B1] text-[#7D5112] dark:bg-warning/15 dark:border-warning/35 dark:text-[#F0C27B]"
+    : "bg-[#F9EAEA] border-[#ECCACA] text-[#8E2B2B] dark:bg-danger/15 dark:border-danger/35 dark:text-[#F49B9E]";
 
   const Icon = isNetwork
     ? WifiOff

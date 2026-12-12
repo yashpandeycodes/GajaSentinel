@@ -8,11 +8,11 @@ interface ActivityFeedProps {
 }
 
 const DOT_TONE_CLASSES: Record<SemanticTone, string> = {
-  critical: "bg-danger ring-4 ring-[#F9EAEA]",
-  warning: "bg-warning ring-4 ring-[#F8F0DF]",
-  info: "bg-info ring-4 ring-[#E9EFF6]",
-  success: "bg-success ring-4 ring-[#E6F2EB]",
-  neutral: "bg-sage ring-4 ring-surface-secondary",
+  critical: "bg-danger ring-4 ring-[#F9EAEA] dark:ring-danger/20",
+  warning: "bg-warning ring-4 ring-[#F8F0DF] dark:ring-warning/20",
+  info: "bg-info ring-4 ring-[#E9EFF6] dark:ring-info/20",
+  success: "bg-success ring-4 ring-[#E6F2EB] dark:ring-success/20",
+  neutral: "bg-sage ring-4 ring-surface-secondary dark:ring-border",
 };
 
 export function ActivityFeed({ events }: ActivityFeedProps) {

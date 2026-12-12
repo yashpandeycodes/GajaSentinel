@@ -276,7 +276,7 @@ export function SightingReportForm() {
           {submitError && (
             <div
               role="alert"
-              className="rounded-xl border border-[#ECCACA] bg-[#F9EAEA] p-3.5 text-[13px] font-medium text-[#8E2B2B]"
+              className="rounded-xl border border-[#ECCACA] bg-[#F9EAEA] p-3.5 text-[13px] font-medium text-[#8E2B2B] dark:border-danger/35 dark:bg-danger/15 dark:text-[#F49B9E]"
             >
               {submitError}
             </div>
