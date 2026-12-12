@@ -722,15 +722,15 @@ export function LandingPage() {
 
         {/* Safeguards Banner */}
         <section className="mx-auto max-w-6xl px-4 pt-4 pb-16 sm:px-6">
-          <div className="rounded-2xl bg-primary text-white p-6 sm:p-8 shadow-floating border border-primary-hover flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="rounded-2xl bg-primary dark:bg-surface text-white dark:text-foreground p-6 sm:p-8 shadow-floating border border-primary-hover dark:border-border flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-2xl space-y-1.5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-white/75">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-white/75 dark:text-primary">
                 Operational Guardrails
               </p>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white dark:text-foreground">
                 AI Recommends. Forest Officers Decide.
               </h2>
-              <p className="text-[13px] sm:text-[14px] text-white/85 leading-relaxed">
+              <p className="text-[13px] sm:text-[14px] text-white/85 dark:text-text-secondary leading-relaxed">
                 No automated patrol dispatches, no unapproved community alerts,
                 and strict separation between unverified reports and
                 officer-verified sightings.
@@ -738,7 +738,7 @@ export function LandingPage() {
             </div>
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-surface px-5 py-2.5 text-[14px] font-semibold text-primary hover:bg-primary-soft transition-colors shrink-0 shadow-sm"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-surface dark:bg-primary px-5 py-2.5 text-[14px] font-semibold text-primary dark:text-white hover:bg-primary-soft dark:hover:bg-primary-hover transition-colors shrink-0 shadow-sm"
             >
               <span>Launch Platform</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
