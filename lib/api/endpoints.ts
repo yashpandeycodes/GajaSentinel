@@ -1,12 +1,51 @@
 export const API_ENDPOINTS = {
+  auth: {
+    login: "/api/v1/auth/login",
+    register: "/api/v1/auth/register",
+    me: "/api/v1/auth/me",
+    logout: "/api/v1/auth/logout",
+    verifyRole: "/api/v1/auth/verify-role",
+    socketToken: "/api/v1/auth/socket-token",
+  },
+  reports: {
+    list: "/api/v1/reports",
+    create: "/api/v1/reports",
+    byId: (reportId: string) => `/api/v1/reports/${reportId}`,
+    verify: (reportId: string) => `/api/v1/reports/${reportId}/verify`,
+  },
+  alerts: {
+    list: "/api/v1/alerts",
+  },
   incidents: {
     list: "/api/v1/incidents",
+    stats: "/api/v1/incidents/stats",
     byId: (incidentId: string) => `/api/v1/incidents/${incidentId}`,
+    status: (incidentId: string) => `/api/v1/incidents/${incidentId}/status`,
+    risk: (incidentId: string) => `/api/v1/incidents/${incidentId}/risk`,
     verify: (incidentId: string) => `/api/v1/incidents/${incidentId}/verify`,
+  },
+  assignments: {
+    list: "/api/v1/assignments",
+    create: "/api/v1/assignments",
+    byId: (assignmentId: string) => `/api/v1/assignments/${assignmentId}`,
+    status: (assignmentId: string) =>
+      `/api/v1/assignments/${assignmentId}/status`,
   },
   responders: {
     list: "/api/v1/responders",
+    me: "/api/v1/responders/me",
+    meStatus: "/api/v1/responders/me/status",
     telemetry: "/api/v1/responders/telemetry",
+  },
+  commander: {
+    evaluate: "/api/commander/evaluate",
+    recommendations: "/api/commander/recommendations",
+  },
+  geo: {
+    snapshot: "/api/v1/geo/snapshot",
+  },
+  admin: {
+    users: "/api/v1/admin/users",
   },
   intelligence: {
     corridors: "/api/v1/intelligence/corridors",

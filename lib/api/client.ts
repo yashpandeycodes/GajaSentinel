@@ -29,9 +29,10 @@ export async function requestJson<TResponse>(
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiResponse<TResponse>> {
-  const { body, headers, ...rest } = options;
+  const { body, headers, credentials = "include", ...rest } = options;
   const response = await fetch(`${DEFAULT_BASE_URL}${path}`, {
     ...rest,
+    credentials,
     headers: {
       "Content-Type": "application/json",
       ...headers,

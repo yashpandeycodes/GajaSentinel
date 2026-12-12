@@ -1,3 +1,4 @@
+import { createLiveOperationalDataAdapter } from "./adapters/live-operational-data-adapter";
 import { createMockOperationalDataAdapter } from "./adapters/mock/operational-data-adapter";
 import { createMockRecommendationStoreAdapter } from "./adapters/mock/recommendation-store-adapter";
 import { getCommanderConfig } from "./config";
@@ -35,10 +36,13 @@ function assertServerSide(): void {
 
 export function createCommanderRuntime(options?: {
   providerOverride?: AIProvider;
+  useLiveData?: boolean;
 }): CommanderServerRuntime {
   assertServerSide();
 
-  const operationalData = createMockOperationalDataAdapter();
+  const operationalData = options?.useLiveData
+    ? createLiveOperationalDataAdapter()
+    : createMockOperationalDataAdapter();
   const recommendationStore = createMockRecommendationStoreAdapter();
   let cachedOrchestrator: CommanderOrchestrator | null = null;
 
@@ -81,7 +85,9 @@ let sharedRuntime: CommanderServerRuntime | null = null;
 export function getCommanderRuntime(): CommanderServerRuntime {
   assertServerSide();
   if (!sharedRuntime) {
-    sharedRuntime = createCommanderRuntime();
+    sharedRuntime = createCommanderRuntime({
+      useLiveData: Boolean(process.env.DATABASE_URL?.trim()),
+    });
   }
   return sharedRuntime;
 }

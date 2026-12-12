@@ -1,22 +1,158 @@
+import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import type {
   AuthenticatedUser,
+  HerdCountOption,
+  ReportStatus,
   SafetyAlert,
   SightingDraft,
   SightingReport,
   SubmissionResult,
+  VerificationStatus,
 } from "@/types";
 import type {
   CitizenReportingAdapter,
   CitizenServiceResult,
 } from "./contracts";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim() ?? "";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
+
+interface BackendReportRow {
+  id: string;
+  reporterId: string;
+  incidentId?: string | null;
+  description: string;
+  latitude: number;
+  longitude: number;
+  village?: string | null;
+  district?: string | null;
+  elephantCount?: number | null;
+  imageUrl?: string | null;
+  audioUrl?: string | null;
+  status: string;
+  observedAt: string;
+  createdAt: string;
+}
+
+interface BackendReportsListResponse {
+  success?: boolean;
+  message?: string;
+  reports?: BackendReportRow[];
+}
+
+interface BackendCreateReportResponse {
+  success?: boolean;
+  message?: string;
+  report?: BackendReportRow;
+}
+
+interface BackendAlertsResponse {
+  success?: boolean;
+  message?: string;
+  alerts?: SafetyAlert[];
+}
+
+function buildApiUrl(path: string): string {
+  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
+}
+
+function mapHerdCountToInt(option: HerdCountOption): number | undefined {
+  switch (option) {
+    case "1":
+      return 1;
+    case "2_TO_3":
+      return 2;
+    case "4_TO_6":
+      return 4;
+    case "7_PLUS":
+      return 7;
+    case "UNKNOWN":
+    default:
+      return undefined;
+  }
+}
+
+function mapIntToHerdCount(count?: number | null): HerdCountOption {
+  if (!count || count < 1) return "UNKNOWN";
+  if (count === 1) return "1";
+  if (count <= 3) return "2_TO_3";
+  if (count <= 6) return "4_TO_6";
+  return "7_PLUS";
+}
+
+function mapBackendReportStatus(rawStatus: string): {
+  reportStatus: ReportStatus;
+  verificationStatus: VerificationStatus;
+} {
+  switch (rawStatus) {
+    case "VERIFIED":
+      return { reportStatus: "VERIFIED", verificationStatus: "VERIFIED" };
+    case "PROCESSING":
+    case "PENDING_VERIFICATION":
+      return {
+        reportStatus: "UNDER_REVIEW",
+        verificationStatus: "UNDER_REVIEW",
+      };
+    case "REJECTED":
+    case "DUPLICATE":
+      return {
+        reportStatus: "UNABLE_TO_VERIFY",
+        verificationStatus: "UNABLE_TO_VERIFY",
+      };
+    case "SUBMITTED":
+    default:
+      return {
+        reportStatus: "SUBMITTED",
+        verificationStatus: "PENDING_VERIFICATION",
+      };
+  }
+}
+
+function mapBackendReport(row: BackendReportRow): SightingReport {
+  const mappedStatuses = mapBackendReportStatus(row.status);
+  return {
+    id: row.id,
+    reporterUserId: row.reporterId,
+    observedAtIso: row.observedAt,
+    submittedAtIso: row.createdAt,
+    elephantCount: mapIntToHerdCount(row.elephantCount),
+    localityName: row.village?.trim() || row.district?.trim() || "Reported area",
+    districtOrBlock: row.district ?? undefined,
+    hasGpsCoordinates:
+      Number.isFinite(row.latitude) && Number.isFinite(row.longitude),
+    movementDirection: "UNKNOWN",
+    description: row.description,
+    hasPhotoEvidence: Boolean(row.imageUrl),
+    hasVoiceEvidence: Boolean(row.audioUrl),
+    submissionStatus: "SUBMITTED",
+    verificationStatus: mappedStatuses.verificationStatus,
+    reportStatus: mappedStatuses.reportStatus,
+    isDemo: false,
+  };
+}
+
+function buildReportDescription(draft: SightingDraft): string {
+  const trimmed = draft.description.trim();
+  if (trimmed.length >= 10) {
+    return trimmed;
+  }
+  const locality = draft.location.localityName.trim();
+  const base = `Elephant sighting reported near ${locality} (movement: ${draft.movementDirection}, herd: ${draft.elephantCount}).`;
+  return trimmed ? `${trimmed} — ${base}` : base;
+}
+
+function toPastOrCurrentIso(rawDate: string): string {
+  const parsed = Date.parse(rawDate);
+  const nowMs = Date.now();
+  if (Number.isNaN(parsed)) {
+    return new Date(nowMs - 1000).toISOString();
+  }
+  return new Date(Math.min(parsed, nowMs - 1000)).toISOString();
+}
 
 /**
- * Production-ready Citizen Reporting adapter scaffold.
- *
- * Never silently falls back to mock submission when real backend APIs are
- * unavailable or fail. Awaits Member 2's confirmed REST & Cloudinary endpoints.
+ * Production Citizen Reporting & Safety Alert adapter wired to Member 2's
+ * `/api/v1/reports` and `/api/v1/alerts` endpoints.
  */
 export class ApiCitizenAdapter implements CitizenReportingAdapter {
   public readonly mode = "backend" as const;
@@ -25,66 +161,187 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
     _user: AuthenticatedUser,
   ): Promise<CitizenServiceResult<readonly SightingReport[]>> {
     void _user;
+    try {
+      const response = await fetch(buildApiUrl(API_ENDPOINTS.reports.list), {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
 
-    if (!API_BASE_URL) {
+      if (response.status === 401) {
+        return {
+          ok: false,
+          error: {
+            code: "UNAUTHENTICATED",
+            message: "Sign in to view your sighting reports.",
+          },
+        };
+      }
+
+      const payload = (await response
+        .json()
+        .catch(() => null)) as BackendReportsListResponse | null;
+
+      if (!response.ok || !payload?.success || !Array.isArray(payload.reports)) {
+        return {
+          ok: false,
+          error: {
+            code: "NETWORK_ERROR",
+            message: payload?.message ?? "Failed to load your sighting reports.",
+          },
+        };
+      }
+
+      return {
+        ok: true,
+        data: payload.reports.map(mapBackendReport),
+      };
+    } catch {
       return {
         ok: false,
         error: {
-          code: "BACKEND_NOT_CONFIGURED",
+          code: "NETWORK_ERROR",
+          message: "Unable to reach the sighting report service.",
+        },
+      };
+    }
+  }
+
+  public async submitSighting(
+    draft: SightingDraft,
+    _user: AuthenticatedUser,
+  ): Promise<CitizenServiceResult<SubmissionResult>> {
+    void _user;
+
+    if (!draft.location.gps) {
+      return {
+        ok: false,
+        error: {
+          code: "VALIDATION_ERROR",
           message:
-            "Citizen reporting service is not connected yet. Reports will load once the backend API is configured.",
+            "GPS coordinates are required by the backend. Please click 'Use current location' in Step 2 before submitting.",
         },
       };
     }
 
-    return {
-      ok: false,
-      error: {
-        code: "BACKEND_NOT_CONFIGURED",
-        message:
-          "Citizen report history endpoint mapping is pending Member 2 contract confirmation.",
-      },
-    };
-  }
+    try {
+      const elephantCount = mapHerdCountToInt(draft.elephantCount);
+      const response = await fetch(buildApiUrl(API_ENDPOINTS.reports.create), {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          description: buildReportDescription(draft),
+          latitude: draft.location.gps.latitude,
+          longitude: draft.location.gps.longitude,
+          village: draft.location.localityName.trim(),
+          ...(draft.location.districtOrBlock?.trim()
+            ? { district: draft.location.districtOrBlock.trim() }
+            : {}),
+          ...(elephantCount !== undefined ? { elephantCount } : {}),
+          observedAt: toPastOrCurrentIso(draft.observedAtIso),
+        }),
+      });
 
-  public async submitSighting(
-    _draft: SightingDraft,
-    _user: AuthenticatedUser,
-  ): Promise<CitizenServiceResult<SubmissionResult>> {
-    void _draft;
-    void _user;
+      if (response.status === 401) {
+        return {
+          ok: false,
+          error: {
+            code: "UNAUTHENTICATED",
+            message: "Your session expired. Sign in again to submit this report.",
+          },
+        };
+      }
 
-    return {
-      ok: false,
-      error: {
-        code: "BACKEND_NOT_CONFIGURED",
-        message:
-          "Sighting submission API is not connected yet. Real reports cannot be submitted until the backend contract is integrated.",
-      },
-    };
+      const payload = (await response
+        .json()
+        .catch(() => null)) as BackendCreateReportResponse | null;
+
+      if (!response.ok || !payload?.success || !payload.report) {
+        return {
+          ok: false,
+          error: {
+            code: response.status === 400 ? "VALIDATION_ERROR" : "NETWORK_ERROR",
+            message:
+              payload?.message ??
+              "Failed to submit sighting report. Please check your details and try again.",
+          },
+        };
+      }
+
+      const hasUnuploadedMedia = Boolean(
+        draft.evidence.image || draft.evidence.audio,
+      );
+
+      return {
+        ok: true,
+        data: {
+          report: mapBackendReport(payload.report),
+          isDemo: false,
+          notice: hasUnuploadedMedia
+            ? "Sighting saved to database and queued for officer review. (Note: cloud photo/audio storage is not configured yet, so media files were not uploaded.)"
+            : "Sighting saved to database and queued for Forest Officer verification.",
+        },
+      };
+    } catch {
+      return {
+        ok: false,
+        error: {
+          code: "NETWORK_ERROR",
+          message: "Unable to reach the sighting submission service.",
+        },
+      };
+    }
   }
 
   public async listSafetyAlerts(): Promise<
     CitizenServiceResult<readonly SafetyAlert[]>
   > {
-    if (!API_BASE_URL) {
+    try {
+      const response = await fetch(buildApiUrl(API_ENDPOINTS.alerts.list), {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (response.status === 401) {
+        return {
+          ok: false,
+          error: {
+            code: "UNAUTHENTICATED",
+            message: "Sign in to view community safety alerts.",
+          },
+        };
+      }
+
+      const payload = (await response
+        .json()
+        .catch(() => null)) as BackendAlertsResponse | null;
+
+      if (!response.ok || !payload?.success || !Array.isArray(payload.alerts)) {
+        return {
+          ok: false,
+          error: {
+            code: "NETWORK_ERROR",
+            message: payload?.message ?? "Failed to load safety alerts.",
+          },
+        };
+      }
+
+      return {
+        ok: true,
+        data: payload.alerts,
+      };
+    } catch {
       return {
         ok: false,
         error: {
-          code: "BACKEND_NOT_CONFIGURED",
-          message:
-            "Safety alerts service is not connected yet. Real alerts will appear once the backend API is configured.",
+          code: "NETWORK_ERROR",
+          message: "Unable to reach the safety alerts service.",
         },
       };
     }
-
-    return {
-      ok: false,
-      error: {
-        code: "BACKEND_NOT_CONFIGURED",
-        message:
-          "Safety alerts endpoint mapping is pending Member 2 contract confirmation.",
-      },
-    };
   }
 }
