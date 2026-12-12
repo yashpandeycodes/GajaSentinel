@@ -3,6 +3,12 @@ import type {
   CorrelationReviewStatus,
 } from "../schemas/correlation.schemas";
 import type {
+  CommanderAuditLogRecord,
+  CommanderPlanOfficerDecision,
+  ForestCommanderPlanRecord,
+  PlanApprovalStatus,
+} from "../schemas/forest-commander.schemas";
+import type {
   DuplicateReviewStatus,
   HybridDuplicateScreeningOutput,
 } from "../schemas/duplicate-screening.schemas";
@@ -348,6 +354,117 @@ export class InMemoryCorrelationDecisionStore
     };
     this.records.set(params.correlationId, updated);
     return structuredClone(updated);
+  }
+}
+
+/**
+ * Separate persistence contract for Forest Intelligence Commander plans,
+ * officer decisions, and Commander audit records.
+ */
+export interface ForestCommanderStorePort {
+  savePlan(plan: ForestCommanderPlanRecord): Promise<void>;
+  getPlanById(planId: string): Promise<ForestCommanderPlanRecord | null>;
+  listPlansByIncident(incidentId: string): Promise<ForestCommanderPlanRecord[]>;
+  listActivePlans(divisionId?: string): Promise<ForestCommanderPlanRecord[]>;
+  updatePlanStatus(params: {
+    planId: string;
+    approvalStatus: PlanApprovalStatus;
+    supersededByPlanId?: string;
+    updatedAt: string;
+  }): Promise<ForestCommanderPlanRecord | null>;
+  saveOfficerDecision(decision: CommanderPlanOfficerDecision): Promise<void>;
+  listDecisionsByPlan(planId: string): Promise<CommanderPlanOfficerDecision[]>;
+  listDecisionsByIncident(incidentId: string): Promise<CommanderPlanOfficerDecision[]>;
+  saveCommanderAudit(entry: CommanderAuditLogRecord): Promise<void>;
+  listCommanderAudits(incidentId?: string): Promise<CommanderAuditLogRecord[]>;
+}
+
+export class InMemoryForestCommanderStore implements ForestCommanderStorePort {
+  private readonly plans = new Map<string, ForestCommanderPlanRecord>();
+  private readonly decisions: CommanderPlanOfficerDecision[] = [];
+  private readonly audits = new Map<string, CommanderAuditLogRecord>();
+
+  async savePlan(plan: ForestCommanderPlanRecord): Promise<void> {
+    this.plans.set(plan.planId, structuredClone(plan));
+  }
+
+  async getPlanById(planId: string): Promise<ForestCommanderPlanRecord | null> {
+    const found = this.plans.get(planId);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listPlansByIncident(incidentId: string): Promise<ForestCommanderPlanRecord[]> {
+    return Array.from(this.plans.values())
+      .filter((p) => p.incidentId === incidentId)
+      .sort((a, b) => b.planVersion - a.planVersion)
+      .map((p) => structuredClone(p));
+  }
+
+  async listActivePlans(divisionId?: string): Promise<ForestCommanderPlanRecord[]> {
+    return Array.from(this.plans.values())
+      .filter(
+        (p) =>
+          (!divisionId || p.divisionId === divisionId) &&
+          p.approvalStatus !== "SUPERSEDED" &&
+          p.approvalStatus !== "REJECTED",
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((p) => structuredClone(p));
+  }
+
+  async updatePlanStatus(params: {
+    planId: string;
+    approvalStatus: PlanApprovalStatus;
+    supersededByPlanId?: string;
+    updatedAt: string;
+  }): Promise<ForestCommanderPlanRecord | null> {
+    const existing = this.plans.get(params.planId);
+    if (!existing) return null;
+    const updated: ForestCommanderPlanRecord = {
+      ...structuredClone(existing),
+      approvalStatus: params.approvalStatus,
+      ...(params.supersededByPlanId
+        ? { supersededByPlanId: params.supersededByPlanId }
+        : {}),
+      updatedAt: params.updatedAt,
+    };
+    this.plans.set(params.planId, updated);
+    return structuredClone(updated);
+  }
+
+  async saveOfficerDecision(
+    decision: CommanderPlanOfficerDecision,
+  ): Promise<void> {
+    this.decisions.push(structuredClone(decision));
+  }
+
+  async listDecisionsByPlan(
+    planId: string,
+  ): Promise<CommanderPlanOfficerDecision[]> {
+    return this.decisions
+      .filter((d) => d.planId === planId)
+      .map((d) => structuredClone(d));
+  }
+
+  async listDecisionsByIncident(
+    incidentId: string,
+  ): Promise<CommanderPlanOfficerDecision[]> {
+    return this.decisions
+      .filter((d) => d.incidentId === incidentId)
+      .map((d) => structuredClone(d));
+  }
+
+  async saveCommanderAudit(entry: CommanderAuditLogRecord): Promise<void> {
+    this.audits.set(entry.planId, structuredClone(entry));
+  }
+
+  async listCommanderAudits(
+    incidentId?: string,
+  ): Promise<CommanderAuditLogRecord[]> {
+    return Array.from(this.audits.values())
+      .filter((a) => !incidentId || a.incidentId === incidentId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((a) => structuredClone(a));
   }
 }
 

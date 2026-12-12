@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { AiPlanEventPayload } from "@/src/contracts/events.contract";
 import type { RealtimeEventBroadcaster } from "@/src/socket/event-broadcaster";
 
 export interface ImageAnalysisFinishedNotification {
@@ -57,12 +58,17 @@ export interface EvidenceAnalysisNotifier {
   notifyCorrelationUpdated?(
     event: CorrelationUpdatedNotification,
   ): Promise<void>;
+  notifyCommanderPlanEvent?(
+    eventName: "ai:plan:generated" | "ai:plan:revised",
+    payload: AiPlanEventPayload,
+  ): Promise<void>;
 }
 
 export class NoopEvidenceAnalysisNotifier implements EvidenceAnalysisNotifier {
   async notifyImageAnalysisFinished(): Promise<void> {}
   async notifyVoiceAnalysisFinished(): Promise<void> {}
   async notifyCorrelationUpdated(): Promise<void> {}
+  async notifyCommanderPlanEvent(): Promise<void> {}
 }
 
 /**
@@ -198,6 +204,13 @@ export class SocketBroadcasterAnalysisNotifier implements EvidenceAnalysisNotifi
         requiresOfficerReview: true,
       },
     });
+  }
+
+  async notifyCommanderPlanEvent(
+    eventName: "ai:plan:generated" | "ai:plan:revised",
+    payload: AiPlanEventPayload,
+  ): Promise<void> {
+    await this.broadcaster.broadcastAiPlan(eventName, payload);
   }
 }
 

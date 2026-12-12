@@ -25,6 +25,7 @@ import {
   type AIAuditStorePort,
   type CorrelationDecisionStorePort,
   type DuplicateScreeningStorePort,
+  type ForestCommanderStorePort,
   type IncidentSummaryStorePort,
   type UnifiedExtractionStorePort,
 } from "./ports/ai-store.port";
@@ -34,6 +35,10 @@ import { AIJobWorker } from "./queue/ai-worker";
 import { AIAuditService } from "./services/ai-audit.service";
 import { AICommanderService } from "./services/ai-commander.service";
 import { AIPlanningService } from "./services/ai-planning.service";
+import { ControlledToolExecutorService } from "./services/controlled-tool-executor.service";
+import { ForestCommanderService } from "./services/forest-commander.service";
+import { ControlledToolRegistry } from "./tools/controlled-tool-registry";
+import { createControlledOperationalToolRegistry } from "./tools/operational-tools";
 import { DuplicateDetectionService } from "./services/duplicate-detection.service";
 import { GeminiClientService, type GeminiClientServiceOptions } from "./services/gemini-client.service";
 import { ImageIntelligenceService } from "./services/image-intelligence.service";
@@ -53,8 +58,10 @@ export interface AIRuntimeOptions {
   duplicateScreeningStore?: DuplicateScreeningStorePort;
   summaryStore?: IncidentSummaryStorePort;
   correlationDecisionStore?: CorrelationDecisionStorePort;
+  forestCommanderStore?: ForestCommanderStorePort;
   summaryStore?: IncidentSummaryStorePort;
   correlationDecisionStore?: CorrelationDecisionStorePort;
+  forestCommanderStore?: ForestCommanderStorePort;
   operationalData?: OperationalDataPort;
   recommendationStore?: RecommendationStorePort;
   spatialContract?: AiCommanderSpatialContract;
@@ -85,6 +92,9 @@ export interface AIServerRuntime {
   aiCommander: AICommanderService;
   aiPlanning: AIPlanningService;
   situationBriefing: SituationBriefingService;
+  controlledToolRegistry: ControlledToolRegistry;
+  controlledToolExecutor: ControlledToolExecutorService;
+  forestCommander: ForestCommanderService;
   jobQueue: AIJobQueuePort;
   worker: AIJobWorker;
   analysisStore: AIAnalysisStorePort;
@@ -169,6 +179,27 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
   });
   const situationBriefing = new SituationBriefingService(baseDeps);
 
+  const controlledToolRegistry = createControlledOperationalToolRegistry({
+    operationalData,
+    recommendationStore,
+    spatialContract: options.spatialContract,
+  });
+
+  const controlledToolExecutor = new ControlledToolExecutorService({
+    geminiClient,
+    auditService,
+    registry: controlledToolRegistry,
+  });
+
+  const forestCommander = new ForestCommanderService({
+    toolExecutor: controlledToolExecutor,
+    operationalData,
+    spatialContract: options.spatialContract,
+    incidentSummarization,
+    store: options.forestCommanderStore,
+    notifier: options.evidenceNotifier,
+  });
+
   let jobQueue: AIJobQueuePort;
   if (options.jobQueue) {
     jobQueue = options.jobQueue;
@@ -217,6 +248,9 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     aiCommander,
     aiPlanning,
     situationBriefing,
+    controlledToolRegistry,
+    controlledToolExecutor,
+    forestCommander,
   });
 
   return {
@@ -234,6 +268,9 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     aiCommander,
     aiPlanning,
     situationBriefing,
+    controlledToolRegistry,
+    controlledToolExecutor,
+    forestCommander,
     jobQueue,
     worker,
     analysisStore,
