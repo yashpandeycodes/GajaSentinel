@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { RoleRouteGuard } from "@/components/auth/role-route-guard";
 import { getNavigationForRole } from "@/config/navigation";
@@ -24,6 +25,7 @@ export function DashboardShell({
   role,
   navigationOverride,
 }: DashboardShellProps) {
+  const pathname = usePathname();
   const { session, status } = useAuth();
   const {
     state,
@@ -73,7 +75,7 @@ export function DashboardShell({
       };
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <Sidebar
         navigation={navigation}
         userSummary={userSummary}
@@ -84,7 +86,7 @@ export function DashboardShell({
         onCloseMobile={() => setMobileNavOpen(false)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <TopBar
           breadcrumbs={breadcrumbs}
           searchQuery={state.searchQuery}
@@ -97,7 +99,9 @@ export function DashboardShell({
         <main className="flex-1 min-w-0 p-4 sm:p-6">
           <div className="mx-auto max-w-[1480px]">
             <RoleRouteGuard workspaceRole={navigation.role}>
-              {children}
+              <div key={pathname} className="gs-animate-fade-up">
+                {children}
+              </div>
             </RoleRouteGuard>
           </div>
         </main>

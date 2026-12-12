@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "System Settings & Health",
 };
 
+export const instant = false;
+
 export default function AdminSettingsPage() {
   return <AdminSettingsView />;
 }

@@ -138,7 +138,7 @@ export function LocationCapture({
         </div>
 
         {location.gps && (
-          <div className="rounded-xl border border-[#C5DFCF] bg-[#E6F2EB] p-3 text-[12px] text-[#226644] space-y-1">
+          <div className="rounded-xl border border-[#C5DFCF] bg-[#E6F2EB] p-3 text-[12px] text-[#226644] dark:border-success/35 dark:bg-success/15 dark:text-[#7CE0AD] space-y-1">
             <div className="flex items-center gap-1.5 font-medium">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{messages.reportForm.evidence.gpsCapturedLabel}</span>

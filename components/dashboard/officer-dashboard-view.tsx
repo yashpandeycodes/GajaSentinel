@@ -463,11 +463,14 @@ export function OfficerDashboardView() {
       </div>
 
       {/* Supporting Operational Panels: Queue & Incidents Requiring Attention */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
-        <RecentIncidentsPanel
-          incidents={prioritizedIncidents}
-          loading={loading}
-        />
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] items-start">
+        <div className="space-y-4">
+          <RecentIncidentsPanel
+            incidents={prioritizedIncidents}
+            loading={loading}
+          />
+          <CorridorAdvisoryStrip advisories={corridorAdvisories} />
+        </div>
 
         <div className="space-y-4">
           <SurfaceCard elevation="raised" padding="md" className="space-y-3">
@@ -555,8 +558,6 @@ export function OfficerDashboardView() {
               ))}
             </ul>
           </SurfaceCard>
-
-          <CorridorAdvisoryStrip advisories={corridorAdvisories} />
         </div>
       </div>
 

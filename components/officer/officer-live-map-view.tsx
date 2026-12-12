@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
+import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import {
   OfficerVerificationBadge,
   OperationalStatusBadge,
@@ -88,6 +89,7 @@ export function OfficerLiveMapView() {
     useState<SelectedMapEntity>(null);
   const [zoom, setZoom] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
+  const [mapRenderer, setMapRenderer] = useState<"osm" | "canvas">("osm");
 
   const effectiveSnapshot = isDemoData ? null : snapshot;
   const effectiveSnapshotError = isDemoData ? null : snapshotError;
@@ -588,8 +590,36 @@ export function OfficerLiveMapView() {
             />
           </div>
 
-          {/* Layer Visibility Controls */}
+          {/* Layer Visibility Controls & Map Renderer Toggle */}
           <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              role="group"
+              aria-label="Map renderer"
+              className="gs-surface-recessed mr-1 inline-flex items-center gap-0.5 rounded-lg p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setMapRenderer("osm")}
+                className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                  mapRenderer === "osm"
+                    ? "bg-surface text-foreground shadow-sm"
+                    : "text-text-secondary hover:text-foreground"
+                }`}
+              >
+                Odisha OSM
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapRenderer("canvas")}
+                className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                  mapRenderer === "canvas"
+                    ? "bg-surface text-foreground shadow-sm"
+                    : "text-text-secondary hover:text-foreground"
+                }`}
+              >
+                Tactical Grid
+              </button>
+            </div>
             <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium text-text-secondary">
               <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               Layers:
@@ -783,47 +813,142 @@ export function OfficerLiveMapView() {
       {/* Main Split: 68% Interactive Map + Entity Details | 32% Synchronized Queue & Telemetry */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,68fr)_minmax(0,32fr)]">
         <div className="min-w-0 space-y-4">
-          <LiveMapCanvas
-            bounds={viewportBounds}
-            layers={layers}
-            incidents={filteredIncidents}
-            responders={filteredResponders}
-            villages={filteredVillages}
-            clusters={filteredClusters}
-            geofences={activeGeofences}
-            obstructions={visibleObstructions}
-            selectedEntity={selectedEntity}
-            onSelectEntity={(entity) => {
-              setSelectedEntity(entity);
-              if (entity) {
-                setZoom((prev) => (prev < 1.25 ? 1.25 : prev));
+          {mapRenderer === "osm" ? (
+            <div className="relative">
+              <OdishaLeafletMap
+                heightClass="h-[460px]"
+                center={[viewportBounds.centerLat, viewportBounds.centerLng]}
+                zoom={9}
+                incidents={
+                  layers.incidents
+                    ? filteredIncidents
+                        .filter((inc) => inc.hasValidCoords && inc.latitude !== null && inc.longitude !== null)
+                        .map((inc) => ({
+                          id: inc.id,
+                          lat: inc.latitude!,
+                          lng: inc.longitude!,
+                          label: inc.code || inc.generalLocation || inc.title,
+                          riskLevel:
+                            inc.priority === "CRITICAL" ||
+                            inc.priority === "HIGH" ||
+                            inc.priority === "MODERATE"
+                              ? inc.priority
+                              : "LOW",
+                          selected:
+                            selectedEntity?.kind === "incident" &&
+                            selectedEntity.id === inc.id,
+                          onClick: () =>
+                            setSelectedEntity({ kind: "incident", id: inc.id }),
+                        }))
+                    : []
+                }
+                responders={
+                  layers.responders
+                    ? filteredResponders
+                        .filter((resp) => resp.hasValidCoords && resp.latitude !== null && resp.longitude !== null)
+                        .map((resp) => ({
+                          id: resp.id,
+                          lat: resp.latitude!,
+                          lng: resp.longitude!,
+                          label: resp.unitCode || resp.name,
+                          isLive: resp.telemetrySource === "socket",
+                          selected:
+                            selectedEntity?.kind === "responder" &&
+                            selectedEntity.id === resp.id,
+                          onClick: () =>
+                            setSelectedEntity({ kind: "responder", id: resp.id }),
+                        }))
+                    : []
+                }
+                geofences={
+                  layers.geofences
+                    ? activeGeofences
+                        .filter((zone) => Boolean(zone.center))
+                        .map((zone) => ({
+                          id: zone.id,
+                          lat: zone.center!.latitude,
+                          lng: zone.center!.longitude,
+                          name: zone.name,
+                          radiusMeters: zone.radiusMeters,
+                        }))
+                    : []
+                }
+                obstructions={
+                  layers.obstructions
+                    ? visibleObstructions.map((ob) => ({
+                        id: ob.eventId,
+                        lat: ob.latitude,
+                        lng: ob.longitude,
+                        severity: ob.severity,
+                        description: ob.description,
+                      }))
+                    : []
+                }
+                focusTarget={
+                  focusCoord
+                    ? {
+                        lat: focusCoord.latitude,
+                        lng: focusCoord.longitude,
+                        zoom: 11,
+                      }
+                    : null
+                }
+              />
+
+              <div className="gs-floating pointer-events-none absolute left-14 top-3 z-[400] hidden sm:flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium text-text-secondary">
+                <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>WGS84 Odisha Sector · OpenStreetMap ({totalPlottedCount} plotted)</span>
+              </div>
+
+              {loadingSnapshot ? (
+                <div className="gs-floating pointer-events-none absolute bottom-3 right-3 z-[400] rounded-md px-2.5 py-1 text-[11px] text-text-secondary">
+                  Refreshing coordinates...
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <LiveMapCanvas
+              bounds={viewportBounds}
+              layers={layers}
+              incidents={filteredIncidents}
+              responders={filteredResponders}
+              villages={filteredVillages}
+              clusters={filteredClusters}
+              geofences={activeGeofences}
+              obstructions={visibleObstructions}
+              selectedEntity={selectedEntity}
+              onSelectEntity={(entity) => {
+                setSelectedEntity(entity);
+                if (entity) {
+                  setZoom((prev) => (prev < 1.25 ? 1.25 : prev));
+                }
+              }}
+              zoom={zoom}
+              focusCoord={focusCoord}
+              onZoomIn={() =>
+                setZoom((prev) => Math.min(1.85, Number((prev + 0.25).toFixed(2))))
               }
-            }}
-            zoom={zoom}
-            focusCoord={focusCoord}
-            onZoomIn={() =>
-              setZoom((prev) => Math.min(1.85, Number((prev + 0.25).toFixed(2))))
-            }
-            onZoomOut={() =>
-              setZoom((prev) => Math.max(1, Number((prev - 0.25).toFixed(2))))
-            }
-            onResetView={() => {
-              setZoom(1);
-              setSelectedEntity(null);
-            }}
-            onFocusSelected={() => {
-              if (focusCoord) {
-                setZoom((prev) => (prev < 1.45 ? 1.45 : prev));
+              onZoomOut={() =>
+                setZoom((prev) => Math.max(1, Number((prev - 0.25).toFixed(2))))
               }
-            }}
-            loadingSnapshot={loadingSnapshot}
-            snapshotError={effectiveSnapshotError}
-            onRetrySnapshot={triggerSnapshotReload}
-            isDemoData={isDemoData}
-            hasActiveFilters={hasActiveFilters}
-            onResetFilters={() => setFilters(DEFAULT_MAP_FILTERS)}
-            totalPlottedCount={totalPlottedCount}
-          />
+              onResetView={() => {
+                setZoom(1);
+                setSelectedEntity(null);
+              }}
+              onFocusSelected={() => {
+                if (focusCoord) {
+                  setZoom((prev) => (prev < 1.45 ? 1.45 : prev));
+                }
+              }}
+              loadingSnapshot={loadingSnapshot}
+              snapshotError={effectiveSnapshotError}
+              onRetrySnapshot={triggerSnapshotReload}
+              isDemoData={isDemoData}
+              hasActiveFilters={hasActiveFilters}
+              onResetFilters={() => setFilters(DEFAULT_MAP_FILTERS)}
+              totalPlottedCount={totalPlottedCount}
+            />
+          )}
 
           <EntityDetailsPanel
             selectedEntity={selectedEntity}

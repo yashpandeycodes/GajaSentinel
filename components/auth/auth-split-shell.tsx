@@ -108,9 +108,9 @@ export function AuthSplitShell({
 
         {/* Top Editorial Marker */}
         <div className="relative z-10">
-          <span className="inline-flex items-center gap-2 rounded-xl bg-surface/90 border border-border px-3 py-1.5 text-[12px] font-medium text-text-secondary shadow-floating">
+          <span className="inline-flex items-center gap-2 rounded-xl bg-[#EFF2EC] border border-white/60 px-3 py-1.5 text-[12px] font-medium text-[#566259] shadow-[5px_5px_12px_rgba(42,56,45,0.12),-4px_-4px_10px_rgba(255,255,255,0.9)]">
             <span
-              className="h-2 w-2 rounded-full bg-primary"
+              className="h-2 w-2 rounded-full bg-[#245C43]"
               aria-hidden="true"
             />
             {editorialSubheadline}
@@ -119,29 +119,29 @@ export function AuthSplitShell({
 
         {/* Editorial Statement */}
         <div className="relative z-10 max-w-lg">
-          <div className="gs-surface-raised rounded-2xl p-8 xl:p-9 bg-surface/92">
-            <h2 className="whitespace-pre-line text-[30px] xl:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-foreground">
+          <div className="rounded-2xl p-8 xl:p-9 bg-[#EFF2EC] border border-white/60 shadow-[8px_8px_18px_rgba(42,56,45,0.14),-7px_-7px_16px_rgba(255,255,255,0.92),inset_1px_1px_1px_rgba(255,255,255,0.72)]">
+            <h2 className="whitespace-pre-line text-[30px] xl:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#202820]">
               {editorialHeadline}
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-text-secondary">
+            <p className="mt-4 text-[15px] leading-relaxed text-[#626D65]">
               {editorialDescription}
             </p>
-            <div className="mt-6 pt-5 border-t border-border-subtle grid grid-cols-3 gap-4 text-[12px]">
+            <div className="mt-6 pt-5 border-t border-[#E6EAE4] grid grid-cols-3 gap-4 text-[12px]">
               <div>
-                <div className="font-medium text-foreground">Citizens</div>
-                <div className="mt-0.5 text-text-muted">
+                <div className="font-medium text-[#202820]">Citizens</div>
+                <div className="mt-0.5 text-[#737D75]">
                   Sightings &amp; alerts
                 </div>
               </div>
               <div>
-                <div className="font-medium text-foreground">Officers</div>
-                <div className="mt-0.5 text-text-muted">
+                <div className="font-medium text-[#202820]">Officers</div>
+                <div className="mt-0.5 text-[#737D75]">
                   Verification &amp; triage
                 </div>
               </div>
               <div>
-                <div className="font-medium text-foreground">Responders</div>
-                <div className="mt-0.5 text-text-muted">
+                <div className="font-medium text-[#202820]">Responders</div>
+                <div className="mt-0.5 text-[#737D75]">
                   Field coordination
                 </div>
               </div>
@@ -150,7 +150,7 @@ export function AuthSplitShell({
         </div>
 
         {/* Subtle Coordinate Caption */}
-        <div className="relative z-10 flex items-center justify-between text-[12px] text-text-muted font-mono">
+        <div className="relative z-10 flex items-center justify-between text-[12px] text-[#737D75] font-mono">
           <span>{SITE_CONFIG.officialName}</span>
           <span>Forest Corridor Coordination</span>
         </div>

@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Active Assignments",
 };
 
+export const instant = false;
+
 export default function ResponderAssignmentsPage() {
   return <ResponderWorkspace section="assignments" />;
 }
