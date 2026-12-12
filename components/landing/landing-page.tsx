@@ -513,27 +513,145 @@ export function LandingPage() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border/70 bg-sidebar">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-[12px] text-text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <span className="font-display font-semibold text-foreground">
-              {SITE_CONFIG.officialName}
-            </span>{" "}
-            · Odisha Forest Operations &amp; Intelligence
+      <footer className="border-t border-border/80 bg-sidebar">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">
+            {/* Brand & Mission */}
+            <div className="lg:col-span-5 space-y-4">
+              <Link href="/" className="inline-flex items-center gap-3">
+                <div className="gs-btn-primary flex h-10 w-10 items-center justify-center rounded-xl font-display text-sm font-bold tracking-wider">
+                  {SITE_CONFIG.shortName}
+                </div>
+                <div>
+                  <div className="font-display text-[15px] font-bold tracking-tight text-foreground">
+                    {SITE_CONFIG.officialName}
+                  </div>
+                  <div className="text-[11px] font-medium text-text-secondary">
+                    Odisha Forest Operations &amp; Intelligence
+                  </div>
+                </div>
+              </Link>
+
+              <p className="max-w-sm text-[13px] leading-relaxed text-text-secondary">
+                Event-driven human–elephant conflict intelligence and dynamic
+                forest response coordination—built to support Odisha&apos;s
+                forest officers with verifiable, human-approved decisions.
+              </p>
+
+              <div className="gs-surface-soft inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[11px] font-medium text-primary">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Advisory AI · Officer Authority Enforced</span>
+              </div>
+            </div>
+
+            {/* Platform Navigation */}
+            <div className="lg:col-span-2 space-y-3">
+              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Platform
+              </h3>
+              <ul className="space-y-2.5 text-[13px] text-text-secondary">
+                <li>
+                  <a
+                    href="#corridors"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    Odisha Corridors
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#capabilities"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    Capabilities
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#roles"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    Operational Roles
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Portals */}
+            <div className="lg:col-span-2 space-y-3">
+              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Access
+              </h3>
+              <ul className="space-y-2.5 text-[13px] text-text-secondary">
+                <li>
+                  <Link
+                    href="/login"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    Command Sign In
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/register"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    Citizen Register
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/officer/intelligence"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    AI Commander
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/officer/map"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    Corridor Map
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Regional Scope */}
+            <div className="lg:col-span-3 space-y-3">
+              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Corridor Coverage
+              </h3>
+              <div className="gs-surface-recessed rounded-xl p-3.5 space-y-2 text-[12px]">
+                <div className="font-medium text-foreground">
+                  Similipal · Satkosia · Chandaka · Keonjhar
+                </div>
+                <p className="text-text-secondary leading-relaxed">
+                  {SITE_CONFIG.divisionLabel}
+                </p>
+                <div className="flex items-center gap-2 pt-0.5 font-mono text-[11px] text-primary">
+                  <span className="h-2 w-2 rounded-full bg-success" />
+                  <span>{SITE_CONFIG.demoIndicator}</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-5">
-            <Link
-              href="/login"
-              className="hover:text-foreground transition-colors"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/register"
-              className="hover:text-foreground transition-colors"
-            >
-              Register
-            </Link>
+
+          {/* Bottom Bar */}
+          <div className="mt-10 flex flex-col gap-3 border-t border-border-subtle pt-6 text-[12px] text-text-muted sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              © {new Date().getFullYear()}{" "}
+              <span className="font-display font-semibold text-foreground">
+                {SITE_CONFIG.officialName}
+              </span>
+              . Human–Elephant Conflict Response Network.
+            </div>
+            <div className="flex items-center gap-2 font-mono text-[11px]">
+              <span>Odisha Forest Corridor Initiative</span>
+              <span aria-hidden="true">·</span>
+              <span>Human-in-the-Loop</span>
+            </div>
           </div>
         </div>
       </footer>
