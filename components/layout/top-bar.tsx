@@ -104,7 +104,9 @@ export function TopBar({
             title="Live socket transport is in standby for this UI preview"
           >
             <span
-              className={`h-2 w-2 rounded-full shrink-0 ${connection.dotClass}`}
+              className={`h-2 w-2 rounded-full shrink-0 ${connection.dotClass} ${
+                connectionStatus === "connected" ? "gs-pulse-dot text-success" : ""
+              }`}
               aria-hidden="true"
             />
             <span className={connection.textClass}>{connection.label}</span>

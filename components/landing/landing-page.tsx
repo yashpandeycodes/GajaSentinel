@@ -278,7 +278,7 @@ export function LandingPage() {
 
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-border/70 bg-background px-4 py-4 space-y-3">
+          <div className="gs-animate-drawer md:hidden border-t border-border/70 bg-background px-4 py-4 space-y-3">
             <nav className="flex flex-col gap-2 text-[14px] font-medium text-text-secondary">
               <a
                 href="#workflow"
@@ -334,7 +334,7 @@ export function LandingPage() {
         <section className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 lg:pt-14 lg:pb-16">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
             {/* Hero Copy */}
-            <div className="lg:col-span-6 space-y-6">
+            <div className="lg:col-span-6 space-y-6 gs-animate-fade-up">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="gs-surface-soft inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-primary">
                   <Trees className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -401,7 +401,7 @@ export function LandingPage() {
             </div>
 
             {/* Hero Visual + Interactive Neumorphic Advisory Card */}
-            <div className="lg:col-span-6">
+            <div className="lg:col-span-6 gs-animate-fade-up gs-delay-1">
               <div className="gs-surface-raised rounded-2xl p-4 sm:p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
@@ -432,17 +432,17 @@ export function LandingPage() {
                   </div>
                 </div>
 
-                <div className="relative overflow-hidden rounded-xl border border-border-subtle">
+                <div className="group relative overflow-hidden rounded-xl border border-border-subtle">
                   <Image
                     src="/images/odisha-corridor-hero.jpg"
                     alt="Asian elephant herd moving through a misty sal forest corridor in Odisha at dawn"
                     width={1200}
                     height={675}
                     priority
-                    className="h-52 sm:h-60 w-full object-cover"
+                    className="h-52 sm:h-60 w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#162118]/85 via-[#162118]/40 to-transparent p-4 flex items-end justify-between gap-2">
-                    <div>
+                    <div key={`${activeScenario.id}-caption`} className="gs-animate-swap">
                       <p className="font-mono text-[10px] uppercase tracking-wider text-white/80">
                         {activeScenario.badge}
                       </p>
@@ -457,7 +457,10 @@ export function LandingPage() {
                 </div>
 
                 {/* Recessed Telemetry Well */}
-                <div className="gs-surface-recessed rounded-xl p-4 space-y-2.5">
+                <div
+                  key={activeScenario.id}
+                  className="gs-surface-recessed gs-animate-swap rounded-xl p-4 space-y-2.5"
+                >
                   <div className="flex items-center justify-between text-[12px]">
                     <span className="font-mono font-medium text-foreground">
                       {activeScenario.incidentCode}
@@ -533,10 +536,10 @@ export function LandingPage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKFLOW_STEPS.map((item) => (
+            {WORKFLOW_STEPS.map((item, idx) => (
               <div
                 key={item.step}
-                className="gs-surface-raised rounded-2xl p-5 flex flex-col justify-between gap-3"
+                className={`gs-surface-raised gs-animate-fade-up gs-delay-${idx + 1} rounded-2xl p-5 flex flex-col justify-between gap-3 transition-transform duration-200 hover:-translate-y-0.5`}
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -565,14 +568,14 @@ export function LandingPage() {
         <section id="corridors" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
             <div className="lg:col-span-5">
-              <div className="gs-surface-raised rounded-2xl p-3">
+              <div className="group gs-surface-raised rounded-2xl p-3">
                 <div className="overflow-hidden rounded-xl border border-border-subtle">
                   <Image
                     src="/images/odisha-forest-patrol.jpg"
                     alt="Odisha forest range watchtower and patrol vehicle along a red-laterite forest track"
                     width={1200}
                     height={675}
-                    className="h-60 sm:h-72 w-full object-cover"
+                    className="h-60 sm:h-72 w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
                 </div>
                 <div className="px-2 pt-3 pb-1 flex items-center justify-between text-[12px]">
@@ -644,12 +647,12 @@ export function LandingPage() {
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {CAPABILITIES.map((item) => {
+            {CAPABILITIES.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.title}
-                  className="gs-surface-raised rounded-2xl p-5 flex flex-col gap-3"
+                  className={`gs-surface-raised gs-animate-fade-up gs-delay-${idx + 1} rounded-2xl p-5 flex flex-col gap-3 transition-transform duration-200 hover:-translate-y-0.5`}
                 >
                   <div className="gs-surface-recessed flex h-10 w-10 items-center justify-center rounded-xl text-primary">
                     <Icon className="h-5 w-5" aria-hidden="true" />
@@ -877,7 +880,7 @@ export function LandingPage() {
                   {SITE_CONFIG.divisionLabel}
                 </p>
                 <div className="flex items-center gap-2 pt-0.5 font-mono text-[11px] text-primary">
-                  <span className="h-2 w-2 rounded-full bg-success" />
+                  <span className="gs-pulse-dot h-2 w-2 rounded-full bg-success text-success" />
                   <span>{SITE_CONFIG.demoIndicator}</span>
                 </div>
               </div>
