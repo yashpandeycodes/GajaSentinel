@@ -322,13 +322,13 @@ export class IncidentCorrelationService {
           reportId: `inc-anchor-${inc.id}`,
           incidentId: inc.id,
           divisionId: inc.divisionId,
-          description: inc.description || inc.title,
+          description: `Correlated incident ${inc.id} (${inc.severity} / ${inc.status})`,
           category: "elephant_sighting",
           status: inc.status,
           latitude: inc.location.latitude,
           longitude: inc.location.longitude,
           observedAt: inc.reportedAt,
-          elephantCount: inc.elephantCount ?? null,
+          elephantCount: null,
         });
       }
     }

@@ -1,5 +1,9 @@
-import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
+
+async function getPrisma() {
+  const mod = await import("@/lib/prisma");
+  return mod.prisma;
+}
 import type {
   AIAnalysisRecord,
   AIAnalysisRecordInput,
@@ -19,6 +23,7 @@ export class PrismaAIAnalysisAdapter implements AIAnalysisStorePort {
       );
     }
 
+    const prisma = await getPrisma();
     const created = await prisma.aIAnalysis.create({
       data: {
         reportId: input.reportId,
@@ -59,6 +64,7 @@ export class PrismaAIAnalysisAdapter implements AIAnalysisStorePort {
   }
 
   async listByReportId(reportId: string): Promise<AIAnalysisRecord[]> {
+    const prisma = await getPrisma();
     const rows = await prisma.aIAnalysis.findMany({
       where: { reportId },
       orderBy: { createdAt: "desc" },

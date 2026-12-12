@@ -1,6 +1,7 @@
 export const API_ENDPOINTS = {
   auth: {
     login: "/api/v1/auth/login",
+    demoLogin: "/api/v1/auth/demo-login",
     register: "/api/v1/auth/register",
     me: "/api/v1/auth/me",
     logout: "/api/v1/auth/logout",
@@ -40,6 +41,21 @@ export const API_ENDPOINTS = {
   commander: {
     evaluate: "/api/commander/evaluate",
     recommendations: "/api/commander/recommendations",
+  },
+  ai: {
+    health: "/api/v1/ai/health",
+    audit: "/api/v1/ai/audit",
+    briefing: "/api/v1/ai/briefing",
+    commander: "/api/v1/ai/commander",
+    commanderReplan: "/api/v1/ai/commander/replan",
+    commanderDecision: (planId: string) =>
+      `/api/v1/ai/commander/${planId}/decision`,
+    incidentSummary: (incidentId: string) =>
+      `/api/v1/ai/incidents/${incidentId}/summary`,
+    duplicates: "/api/v1/ai/duplicates",
+    correlations: "/api/v1/ai/correlations",
+    sightingImage: "/api/v1/ai/sightings/image",
+    sightingVoice: "/api/v1/ai/sightings/voice",
   },
   geo: {
     snapshot: "/api/v1/geo/snapshot",

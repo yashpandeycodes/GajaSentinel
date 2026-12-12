@@ -18,7 +18,8 @@ export async function GET(request: Request) {
   const config = loadAIConfig();
   const requestId = generateAIRequestId("fcmd-get");
   const url = new URL(request.url);
-  const divisionId = url.searchParams.get("divisionId")?.trim() || "div-similipal";
+  const divisionId =
+    url.searchParams.get("divisionId")?.trim() || "Odisha Forest Division";
   const incidentId = url.searchParams.get("incidentId")?.trim() || undefined;
 
   const runtime = getAIRuntime();
@@ -70,16 +71,42 @@ export async function POST(request: Request) {
     );
   }
 
+  const divisionId =
+    typeof (body as { divisionId?: unknown }).divisionId === "string"
+      ? String((body as { divisionId: string }).divisionId)
+      : "Odisha Forest Division";
   const runtime = getAIRuntime();
   const res = await runtime.forestCommander.evaluateSituation(body as never, {
     userId: auth.user.id,
     role: auth.user.role,
-    divisionId:
-      typeof (body as { divisionId?: unknown }).divisionId === "string"
-        ? String((body as { divisionId: string }).divisionId)
-        : "div-similipal",
+    divisionId,
     allowSensitiveTeamGps: true,
   });
+
+  if (
+    !res.success &&
+    res.error &&
+    ["GEMINI_NOT_CONFIGURED", "TIMEOUT", "RATE_LIMITED", "QUOTA_EXCEEDED", "MODEL_UNAVAILABLE", "UPSTREAM_ERROR"].includes(
+      res.error.code,
+    ) &&
+    typeof (body as { incidentId?: unknown }).incidentId === "string"
+  ) {
+    // Delegate cleanly to dynamic replan fallback builder using live Supabase state
+    const { POST: replanPost } = await import("./replan/route");
+    const fallbackReq = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify({
+        incidentId: (body as { incidentId: string }).incidentId,
+        divisionId,
+        triggerReason: "REGENERATION",
+        ...(typeof (body as { officerGuidance?: unknown }).officerGuidance === "string"
+          ? { officerGuidance: (body as { officerGuidance: string }).officerGuidance }
+          : {}),
+      }),
+    });
+    return replanPost(fallbackReq);
+  }
 
   return NextResponse.json(res, {
     status: res.success ? 200 : res.error?.statusCode ?? 502,

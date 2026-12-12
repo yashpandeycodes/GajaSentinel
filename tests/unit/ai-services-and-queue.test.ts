@@ -316,6 +316,7 @@ describe("Member 4 AI Services, Audit, Background Queue & Auth", () => {
 
     const extractRes = await runtime.structuredExtraction.extract({
       rawText: "6 elephants near Salbari northern canal at dawn eating paddy",
+      sourceType: "CITIZEN_REPORT",
     });
     assertStandardAIResponseShape(extractRes);
     expect(extractRes.success).toBe(true);
@@ -377,6 +378,7 @@ describe("Member 4 AI Services, Audit, Background Queue & Auth", () => {
       riskLevel: "HIGH",
       verified: true,
       location: { lat: 21.842, lng: 86.318 },
+      triggerReason: "INITIAL",
       reports: [
         {
           reportId: "rep-100",
@@ -385,6 +387,12 @@ describe("Member 4 AI Services, Audit, Background Queue & Auth", () => {
           observedAt: "2026-12-12T07:00:00+05:30",
         },
       ],
+      unifiedExtractions: [],
+      imageAnalyses: [],
+      voiceTranscripts: [],
+      nearbySettlements: [],
+      assignments: [],
+      historicalEvents: [],
       timelineNotes: ["06:15 Report received"],
     });
     assertStandardAIResponseShape(sumRes);

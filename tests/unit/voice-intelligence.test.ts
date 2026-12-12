@@ -423,7 +423,7 @@ describe("Odia Multilingual Voice Intelligence System", () => {
     const form = new FormData();
     form.append(
       "file",
-      new File([makeValidOggBuffer(42)], "odia.ogg", { type: "audio/ogg" }),
+      new File([new Uint8Array(makeValidOggBuffer(42))], "odia.ogg", { type: "audio/ogg" }),
     );
     form.append("mode", "async");
     form.append("reportId", "rep-voice-http-1");

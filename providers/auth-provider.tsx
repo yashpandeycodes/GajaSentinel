@@ -30,6 +30,9 @@ export interface AuthContextValue {
   error: AuthenticationError | null;
   isDemoModeEnabled: boolean;
   login: (credentials: LoginCredentials) => Promise<AuthResult<AuthSession>>;
+  loginQuickRole: (
+    role: Exclude<UserRole, "ADMIN">,
+  ) => Promise<AuthResult<AuthSession>>;
   loginDemoRole: (role: UserRole) => Promise<AuthResult<AuthSession>>;
   registerCitizen: (
     payload: RegistrationData,
@@ -149,6 +152,31 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [],
   );
 
+  const loginQuickRole = useCallback(
+    async (
+      role: Exclude<UserRole, "ADMIN">,
+    ): Promise<AuthResult<AuthSession>> => {
+      setError(null);
+      const adapter = getAuthAdapter();
+      const result = adapter.loginQuickRole
+        ? await adapter.loginQuickRole(role)
+        : await loginDemoRole(role);
+
+      if (!result.ok) {
+        setError(result.error);
+        setStatus(
+          result.error.code === "NETWORK_ERROR" ? "error" : "unauthenticated",
+        );
+        return result;
+      }
+
+      setSession(result.data);
+      setStatus("authenticated");
+      return result;
+    },
+    [loginDemoRole],
+  );
+
   const registerCitizen = useCallback(
     async (
       payload: RegistrationData,
@@ -191,6 +219,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       error,
       isDemoModeEnabled: IS_DEMO_AUTH_ENABLED,
       login,
+      loginQuickRole,
       loginDemoRole,
       registerCitizen,
       logout,
@@ -201,6 +230,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       status,
       error,
       login,
+      loginQuickRole,
       loginDemoRole,
       registerCitizen,
       logout,

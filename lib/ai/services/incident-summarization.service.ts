@@ -124,7 +124,7 @@ export class IncidentSummarizationService {
                     latitude: hydrated.location.lat,
                     longitude: hydrated.location.lng,
                   },
-                  v.location,
+                  v.center,
                 ),
                 population: v.population,
               })),

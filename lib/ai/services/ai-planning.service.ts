@@ -80,7 +80,7 @@ export class AIPlanningService {
               })),
               activeObstructions: spatialCtx.activeObstructions.map((o) => ({
                 obstructionId: o.id,
-                reason: o.reason,
+                reason: o.description,
                 severity: o.severity,
               })),
               candidateTeams: candidates.map((c) => ({
