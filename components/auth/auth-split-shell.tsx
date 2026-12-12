@@ -108,7 +108,7 @@ export function AuthSplitShell({
 
         {/* Top Editorial Marker */}
         <div className="relative z-10">
-          <span className="inline-flex items-center gap-2 rounded-xl bg-[#FCFCFA]/95 border border-[#DDE2DB] px-3 py-1.5 text-[12px] font-medium text-[#626D65] shadow-sm">
+          <span className="inline-flex items-center gap-2 rounded-xl bg-[#EFF2EC] border border-white/60 px-3 py-1.5 text-[12px] font-medium text-[#566259] shadow-[5px_5px_12px_rgba(42,56,45,0.12),-4px_-4px_10px_rgba(255,255,255,0.9)]">
             <span
               className="h-2 w-2 rounded-full bg-[#245C43]"
               aria-hidden="true"
@@ -119,7 +119,7 @@ export function AuthSplitShell({
 
         {/* Editorial Statement */}
         <div className="relative z-10 max-w-lg">
-          <div className="rounded-2xl p-8 xl:p-9 bg-[#FCFCFA]/95 border border-[#DDE2DB] shadow-md">
+          <div className="rounded-2xl p-8 xl:p-9 bg-[#EFF2EC] border border-white/60 shadow-[8px_8px_18px_rgba(42,56,45,0.14),-7px_-7px_16px_rgba(255,255,255,0.92),inset_1px_1px_1px_rgba(255,255,255,0.72)]">
             <h2 className="whitespace-pre-line text-[30px] xl:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#202820]">
               {editorialHeadline}
             </h2>
