@@ -1,0 +1,38 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: gajasentinel-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - gajasentinel_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: gajasentinel-postgis
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gajasentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-gajasentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gajasentinel_dev_only}
+    volumes:
+      - gajasentinel_postgres_data:/var/lib/postgresql/data
+      - ./sql/member3_postgis_requirements.sql:/docker-entrypoint-initdb.d/01_member3_postgis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gajasentinel} -d ${POSTGRES_DB:-gajasentinel}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  gajasentinel_redis_data:
+  gajasentinel_postgres_data:
