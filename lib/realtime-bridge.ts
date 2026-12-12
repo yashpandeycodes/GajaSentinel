@@ -7,6 +7,8 @@ export type BridgeEventType =
   | "incident:updated"
   | "assignment:created"
   | "assignment:updated"
+  | "ai:plan:generated"
+  | "ai:plan:revised"
   | "alert:published";
 
 const DEFAULT_DIVISION_ID = "Odisha Forest Division";

@@ -4,11 +4,14 @@ import {
   type OperationalDataPort,
   type RecommendationStorePort,
 } from "@/lib/commander";
+import { createLiveOperationalDataAdapter } from "@/lib/commander/adapters/live-operational-data-adapter";
+import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 import type { AIProvider } from "@/lib/commander/providers/types";
 import type { AiCommanderSpatialContract } from "@/src/contracts/ai.contract";
 import type { GeospatialRepositoryPort } from "@/src/contracts/persistence.contract";
 import { RedisManager } from "@/src/redis/redis-manager";
 import { assertServerSide } from "./config";
+import { PrismaAIAnalysisAdapter } from "./adapters/prisma-analysis.adapter";
 import type { EvidenceAnalysisNotifier } from "./evidence/analysis-notifier";
 import { SightingVoiceAnalysisPipeline, type SightingVoiceWorkflowStorePort } from "./evidence/audio-analysis-pipeline";
 import { SightingImageAnalysisPipeline, type SightingImageWorkflowStorePort } from "./evidence/image-analysis-pipeline";
@@ -59,9 +62,6 @@ export interface AIRuntimeOptions {
   summaryStore?: IncidentSummaryStorePort;
   correlationDecisionStore?: CorrelationDecisionStorePort;
   forestCommanderStore?: ForestCommanderStorePort;
-  summaryStore?: IncidentSummaryStorePort;
-  correlationDecisionStore?: CorrelationDecisionStorePort;
-  forestCommanderStore?: ForestCommanderStorePort;
   operationalData?: OperationalDataPort;
   recommendationStore?: RecommendationStorePort;
   spatialContract?: AiCommanderSpatialContract;
@@ -109,10 +109,50 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
   const geminiClient =
     options.geminiClient ?? new GeminiClientService(options.geminiOptions);
   const auditStore = options.auditStore ?? new InMemoryAIAuditStore();
-  const analysisStore = options.analysisStore ?? new InMemoryAIAnalysisStore();
+  const inMemoryAnalysisStore = new InMemoryAIAnalysisStore();
+  const prismaAnalysisStore = process.env.DATABASE_URL?.trim()
+    ? new PrismaAIAnalysisAdapter()
+    : null;
+  const analysisStore: AIAnalysisStorePort =
+    options.analysisStore ??
+    (prismaAnalysisStore
+      ? {
+          async saveAnalysis(input) {
+            const isUuid =
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+                input.reportId,
+              );
+            if (!isUuid) {
+              return inMemoryAnalysisStore.saveAnalysis(input);
+            }
+            try {
+              return await prismaAnalysisStore.saveAnalysis(input);
+            } catch {
+              return inMemoryAnalysisStore.saveAnalysis(input);
+            }
+          },
+          async listByReportId(reportId) {
+            const mem = await inMemoryAnalysisStore.listByReportId(reportId);
+            const isUuid =
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+                reportId,
+              );
+            if (!isUuid) return mem;
+            try {
+              const db = await prismaAnalysisStore.listByReportId(reportId);
+              return db.length > 0 ? db : mem;
+            } catch {
+              return mem;
+            }
+          },
+        }
+      : inMemoryAnalysisStore);
   const auditService = new AIAuditService({ store: auditStore });
   const operationalData =
-    options.operationalData ?? createMockOperationalDataAdapter();
+    options.operationalData ??
+    (process.env.DATABASE_URL?.trim()
+      ? createLiveOperationalDataAdapter()
+      : createMockOperationalDataAdapter());
   const recommendationStore =
     options.recommendationStore ?? createMockRecommendationStoreAdapter();
 
@@ -191,13 +231,27 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     registry: controlledToolRegistry,
   });
 
+  const evidenceNotifier: EvidenceAnalysisNotifier =
+    options.evidenceNotifier ?? {
+      async notifyImageAnalysisFinished() {},
+      async notifyVoiceAnalysisFinished() {},
+      async notifyCorrelationUpdated() {},
+      async notifyCommanderPlanEvent(eventName, payload) {
+        await publishRealtimeDomainEvent({
+          eventName,
+          divisionId: payload.divisionId,
+          payload: payload as unknown as Record<string, unknown>,
+        });
+      },
+    };
+
   const forestCommander = new ForestCommanderService({
     toolExecutor: controlledToolExecutor,
     operationalData,
     spatialContract: options.spatialContract,
     incidentSummarization,
     store: options.forestCommanderStore,
-    notifier: options.evidenceNotifier,
+    notifier: evidenceNotifier,
   });
 
   let jobQueue: AIJobQueuePort;
@@ -222,7 +276,7 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     analysisStore,
     imageIntelligence,
     duplicateDetection,
-    notifier: options.evidenceNotifier,
+    notifier: evidenceNotifier,
   });
 
   const sightingVoicePipeline = new SightingVoiceAnalysisPipeline({
@@ -232,7 +286,7 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     analysisStore,
     voiceIntelligence,
     duplicateDetection,
-    notifier: options.evidenceNotifier,
+    notifier: evidenceNotifier,
   });
 
   const worker = new AIJobWorker(jobQueue, {
@@ -248,9 +302,6 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     aiCommander,
     aiPlanning,
     situationBriefing,
-    controlledToolRegistry,
-    controlledToolExecutor,
-    forestCommander,
   });
 
   return {
