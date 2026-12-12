@@ -89,7 +89,7 @@ export function FieldShell({ role, children }: FieldShellProps) {
                     aria-current={isActive ? "page" : undefined}
                     className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-[13px] font-medium transition-colors ${
                       isActive
-                        ? "bg-primary-soft text-primary border border-[#CADCCA]"
+                        ? "bg-primary-soft text-primary dark:text-[#58C491] border border-[#CADCCA] dark:border-primary/35"
                         : "text-text-secondary hover:bg-surface-secondary hover:text-foreground border border-transparent"
                     }`}
                   >
