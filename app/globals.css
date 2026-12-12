@@ -1,26 +1,215 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   GAJASENTINEL Design System Tokens — Ivory & Forest
+   Light Neumorphic · Scandinavian Editorial · Geospatial Enterprise
+   ========================================================================== */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Core Warm White & Ivory Surfaces (80%) */
+  --background: #F4F5F2;
+  --sidebar: #F8F9F6;
+  --surface: #FCFCFA;
+  --surface-secondary: #F0F2EE;
+  --surface-recessed: #E9ECE7;
+
+  /* Forest Green & Natural Accents (5% primary / 15% sage & neutral) */
+  --primary: #245C43;
+  --primary-hover: #1B4934;
+  --primary-soft: #E2EDE4;
+
+  --sage: #8DAA91;
+  --olive: #68785B;
+
+  /* Typography */
+  --foreground: #202820;
+  --text-secondary: #626D65;
+  --text-muted: #737D75;
+
+  /* Hairlines & Borders */
+  --border: #DDE2DB;
+  --border-subtle: #E6EAE4;
+
+  /* Contextual Semantic Colours */
+  --success: #2F855A;
+  --warning: #B7791F;
+  --danger: #C24141;
+  --info: #426A9C;
+
+  /* Radii (12-16px card architecture, refined control radii) */
+  --radius-sm: 0.5rem;   /* 8px */
+  --radius-md: 0.75rem;  /* 12px */
+  --radius-lg: 1rem;     /* 16px */
+
+  /* Light Neumorphic Shadows */
+  --shadow-raised:
+    6px 6px 16px rgba(45, 60, 48, 0.07),
+    -5px -5px 14px rgba(255, 255, 255, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-recessed:
+    inset 3px 3px 8px rgba(45, 60, 48, 0.08),
+    inset -3px -3px 8px rgba(255, 255, 255, 0.9);
+  --shadow-floating:
+    0 4px 12px rgba(32, 40, 32, 0.08),
+    0 1px 3px rgba(32, 40, 32, 0.04);
+
+  /* Focus & Motion */
+  --focus-ring: 0 0 0 2px #F4F5F2, 0 0 0 4px rgba(36, 92, 67, 0.35);
+  --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-base: 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-recessed: var(--surface-recessed);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+
+  --color-sage: var(--sage);
+  --color-olive: var(--olive);
+
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --shadow-raised: var(--shadow-raised);
+  --shadow-recessed: var(--shadow-recessed);
+  --shadow-floating: var(--shadow-floating);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 }
 
-body {
-  background: var(--background);
+/* Selective Light Neumorphic Surfaces */
+.gs-surface-raised {
+  background-color: var(--surface);
+  border: 1px solid rgba(221, 226, 219, 0.78);
+  box-shadow: var(--shadow-raised);
+  transition:
+    box-shadow var(--transition-base),
+    border-color var(--transition-fast);
+}
+
+.gs-surface-soft {
+  background-color: var(--surface-secondary);
+  border: 1px solid var(--border);
+}
+
+.gs-surface-recessed {
+  background-color: var(--surface-recessed);
+  border: 1px solid rgba(221, 226, 219, 0.85);
+  box-shadow: var(--shadow-recessed);
+}
+
+.gs-floating {
+  background-color: var(--surface);
+  border: 1px solid rgba(221, 226, 219, 0.9);
+  box-shadow: var(--shadow-floating);
+  transition:
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.gs-floating:hover:not(:disabled) {
+  background-color: #ffffff;
+  box-shadow:
+    0 6px 16px rgba(32, 40, 32, 0.1),
+    0 2px 4px rgba(32, 40, 32, 0.05);
+}
+
+.gs-floating:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.gs-btn-primary {
+  background-color: var(--primary);
+  color: #ffffff;
+  box-shadow:
+    0 2px 6px rgba(36, 92, 67, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition:
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.gs-btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+}
+
+.gs-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: inset 0 2px 4px rgba(17, 45, 32, 0.25);
+}
+
+.gs-btn-secondary {
+  background-color: var(--surface);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-floating);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.gs-btn-secondary:hover:not(:disabled) {
+  background-color: #ffffff;
+  border-color: #cfd6cd;
+}
+
+.gs-btn-secondary:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: var(--shadow-recessed);
+}
+
+.gs-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
