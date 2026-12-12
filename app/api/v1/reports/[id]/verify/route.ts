@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/authorization";
 
+import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 import {
   reportIdSchema,
   verifyReportSchema,
@@ -164,6 +165,34 @@ export async function PATCH(
         incident,
       };
     });
+
+    if (outcome.incident) {
+      void publishRealtimeDomainEvent({
+        eventName: "incident:verified",
+        actorUserId: auth.user.id,
+        payload: {
+          incidentId: outcome.incident.id,
+          status: "verified",
+          verificationStatus: "verified",
+          severity:
+            outcome.incident.riskLevel === "CRITICAL"
+              ? "critical"
+              : outcome.incident.riskLevel === "HIGH"
+                ? "high"
+                : outcome.incident.riskLevel === "LOW"
+                  ? "low"
+                  : "medium",
+          location: {
+            latitude: outcome.incident.latitude,
+            longitude: outcome.incident.longitude,
+            isApproximate: false,
+          },
+          ...(outcome.incident.village
+            ? { nearbyVillageNames: [outcome.incident.village] }
+            : {}),
+        },
+      });
+    }
 
     return NextResponse.json({
       success: true,

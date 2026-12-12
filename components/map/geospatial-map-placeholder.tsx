@@ -17,6 +17,7 @@ import type { MapResponderMarker, MapZonePlaceholder } from "@/types";
 interface GeospatialMapPlaceholderProps {
   zones: readonly MapZonePlaceholder[];
   responders?: readonly MapResponderMarker[];
+  subtitle?: string;
 }
 
 type LayerOverlayMode = "all" | "incidents" | "responders";
@@ -53,6 +54,7 @@ const RISK_STYLE: Record<
 export function GeospatialMapPlaceholder({
   zones,
   responders = [],
+  subtitle = "Schematic cartographic preview · GIS engine offline",
 }: GeospatialMapPlaceholderProps) {
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     zones[1]?.id ?? zones[0]?.id ?? "",
@@ -73,7 +75,7 @@ export function GeospatialMapPlaceholder({
     >
       <SectionHeader
         title="Geospatial Operations Map"
-        subtitle="Schematic cartographic preview · GIS engine offline"
+        subtitle={subtitle}
         action={
           <div
             role="group"

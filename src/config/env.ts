@@ -63,7 +63,14 @@ const envSchema = z.object({
 export type AppEnv = z.infer<typeof envSchema>;
 
 export function loadEnv(overrides: Record<string, string | undefined> = {}): AppEnv {
-  const merged = { ...process.env, ...overrides };
+  const merged: Record<string, string | undefined> = { ...process.env, ...overrides };
+  if (
+    !Object.prototype.hasOwnProperty.call(overrides, 'AUTH_JWT_SECRET') &&
+    !merged.AUTH_JWT_SECRET &&
+    merged.JWT_SECRET
+  ) {
+    merged.AUTH_JWT_SECRET = merged.JWT_SECRET;
+  }
   const parsed = envSchema.safeParse(merged);
 
   if (!parsed.success) {

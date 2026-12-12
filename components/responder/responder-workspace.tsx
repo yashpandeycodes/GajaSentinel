@@ -1,0 +1,908 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
+  History,
+  LocateFixed,
+  Navigation,
+  Radio,
+  RefreshCw,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { SurfaceCard } from "@/components/shared/surface-card";
+import { useAuth } from "@/hooks/use-auth";
+import { API_ENDPOINTS } from "@/lib/api/endpoints";
+import { useRealtime } from "@/providers/realtime-provider";
+
+type ResponderProfileDto = {
+  id: string;
+  userId: string;
+  designation?: string | null;
+  division?: string | null;
+  status: string;
+  currentLatitude?: number | null;
+  currentLongitude?: number | null;
+  lastLocationAt?: string | null;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  };
+};
+
+type AssignmentDto = {
+  id: string;
+  incidentId: string;
+  responderId: string;
+  status: string;
+  instructions?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  acceptedAt?: string | null;
+  arrivedAt?: string | null;
+  completedAt?: string | null;
+  incident?: {
+    id: string;
+    title: string;
+    description: string;
+    village?: string | null;
+    district?: string | null;
+    latitude: number;
+    longitude: number;
+    riskLevel: string;
+    status: string;
+  };
+  assignedBy?: {
+    id: string;
+    name: string;
+    role: string;
+  };
+};
+
+interface ResponderWorkspaceProps {
+  section?: "overview" | "assignments" | "history";
+}
+
+const ACTIVE_ASSIGNMENT_STATES = new Set([
+  "PENDING",
+  "ACCEPTED",
+  "EN_ROUTE",
+  "ON_SITE",
+]);
+
+function mapBackendStatusToSocket(
+  status: string,
+): "available" | "dispatched" | "on_scene" | "unavailable" | "offline" {
+  switch (status) {
+    case "AVAILABLE":
+      return "available";
+    case "ASSIGNED":
+    case "EN_ROUTE":
+      return "dispatched";
+    case "ON_SITE":
+      return "on_scene";
+    case "OFF_DUTY":
+      return "offline";
+    default:
+      return "unavailable";
+  }
+}
+
+export function ResponderWorkspace({
+  section = "overview",
+}: ResponderWorkspaceProps) {
+  const { session } = useAuth();
+  const realtime = useRealtime();
+
+  const [profile, setProfile] = useState<ResponderProfileDto | null>(null);
+  const [assignments, setAssignments] = useState<AssignmentDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{
+    tone: "success" | "warning" | "critical";
+    message: string;
+  } | null>(null);
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
+
+  // Consent-gated GPS tracking state
+  const [trackingConsent, setTrackingConsent] = useState(false);
+  const [watchEnabled, setWatchEnabled] = useState(false);
+  const [manualLat, setManualLat] = useState("20.9517");
+  const [manualLng, setManualLng] = useState("85.0985");
+  const [manualAccuracy, setManualAccuracy] = useState("18");
+  const [lastGpsAck, setLastGpsAck] = useState<string | null>(null);
+
+  // Route obstruction form state
+  const [obstructionDesc, setObstructionDesc] = useState("");
+  const [obstructionSeverity, setObstructionSeverity] = useState<
+    "low" | "moderate" | "high" | "blocking"
+  >("blocking");
+  const [obstructionStatus, setObstructionStatus] = useState<string | null>(
+    null,
+  );
+
+  const watchIdRef = useRef<number | null>(null);
+  const lastWatchSentRef = useRef<number>(0);
+
+  const fetchResponderSnapshot = useCallback(async () => {
+    if (!session || session.user.role !== "RESPONDER" || session.isDemo) {
+      return {
+        profile: null as ResponderProfileDto | null,
+        assignments: [] as AssignmentDto[],
+        feedback: null as {
+          tone: "success" | "warning" | "critical";
+          message: string;
+        } | null,
+      };
+    }
+
+    try {
+      const [meRes, assignRes] = await Promise.all([
+        fetch(API_ENDPOINTS.responders.me, {
+          credentials: "include",
+          cache: "no-store",
+        }),
+        fetch(`${API_ENDPOINTS.assignments.list}?limit=50`, {
+          credentials: "include",
+          cache: "no-store",
+        }),
+      ]);
+
+      const meData = (await meRes.json().catch(() => null)) as {
+        success?: boolean;
+        responder?: ResponderProfileDto;
+        message?: string;
+      } | null;
+      const assignData = (await assignRes.json().catch(() => null)) as {
+        success?: boolean;
+        assignments?: AssignmentDto[];
+      } | null;
+
+      return {
+        profile: meRes.ok && meData?.responder ? meData.responder : null,
+        assignments:
+          assignRes.ok && Array.isArray(assignData?.assignments)
+            ? assignData.assignments
+            : [],
+        feedback:
+          !meRes.ok && meData?.message
+            ? { tone: "warning" as const, message: meData.message }
+            : null,
+      };
+    } catch {
+      return {
+        profile: null as ResponderProfileDto | null,
+        assignments: [] as AssignmentDto[],
+        feedback: {
+          tone: "critical" as const,
+          message: "Failed to load responder workspace from backend.",
+        },
+      };
+    }
+  }, [session]);
+
+  const loadResponderData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const snapshot = await fetchResponderSnapshot();
+      if (snapshot.profile) setProfile(snapshot.profile);
+      setAssignments(snapshot.assignments);
+      if (snapshot.feedback) setFeedback(snapshot.feedback);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchResponderSnapshot]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchResponderSnapshot().then((snapshot) => {
+      if (!active) return;
+      if (snapshot.profile) setProfile(snapshot.profile);
+      setAssignments(snapshot.assignments);
+      if (snapshot.feedback) setFeedback(snapshot.feedback);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchResponderSnapshot, realtime.lastAssignmentSignalAt]);
+
+  const activeAssignments = useMemo(
+    () => assignments.filter((a) => ACTIVE_ASSIGNMENT_STATES.has(a.status)),
+    [assignments],
+  );
+  const pastAssignments = useMemo(
+    () => assignments.filter((a) => !ACTIVE_ASSIGNMENT_STATES.has(a.status)),
+    [assignments],
+  );
+  const primaryAssignment = activeAssignments[0] ?? null;
+
+  const handleShiftStatusChange = async (
+    nextStatus: "AVAILABLE" | "UNAVAILABLE" | "OFF_DUTY",
+  ) => {
+    setBusyActionId(`shift:${nextStatus}`);
+    setFeedback(null);
+    try {
+      const res = await fetch(API_ENDPOINTS.responders.meStatus, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+      } | null;
+
+      if (!res.ok) {
+        setFeedback({
+          tone: "warning",
+          message: data?.message ?? "Unable to update availability status.",
+        });
+        return;
+      }
+
+      if (realtime.socketState === "connected") {
+        await realtime.emitResponderStatus({
+          status: mapBackendStatusToSocket(nextStatus),
+          activeDuty: nextStatus === "AVAILABLE",
+          trackingConsent,
+          reason: `Responder set status to ${nextStatus}`,
+        });
+      }
+
+      setFeedback({
+        tone: "success",
+        message: `Availability updated to ${nextStatus}.`,
+      });
+      await loadResponderData();
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleAssignmentAction = async (
+    assignment: AssignmentDto,
+    nextStatus: "ACCEPTED" | "REJECTED" | "EN_ROUTE" | "ON_SITE" | "COMPLETED",
+  ) => {
+    setBusyActionId(`assign:${assignment.id}:${nextStatus}`);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        API_ENDPOINTS.assignments.status(assignment.id),
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        },
+      );
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+      } | null;
+
+      if (!res.ok) {
+        setFeedback({
+          tone: "warning",
+          message: data?.message ?? "Assignment transition failed.",
+        });
+        return;
+      }
+
+      // Notify Member 3 Socket.IO workflows when lifecycle milestone crosses real-time triggers
+      if (realtime.socketState === "connected") {
+        if (nextStatus === "ACCEPTED") {
+          await realtime.emitAssignmentLifecycle("assignment:accepted", {
+            assignmentId: assignment.id,
+            incidentId: assignment.incidentId,
+          });
+        } else if (nextStatus === "REJECTED") {
+          await realtime.emitAssignmentLifecycle("assignment:rejected", {
+            assignmentId: assignment.id,
+            incidentId: assignment.incidentId,
+            reason: "Rejected by field responder from responder console",
+          });
+        } else if (nextStatus === "ON_SITE") {
+          await realtime.emitAssignmentLifecycle("responder:arrived", {
+            assignmentId: assignment.id,
+            incidentId: assignment.incidentId,
+          });
+        }
+      }
+
+      setFeedback({
+        tone: "success",
+        message: `Assignment marked ${nextStatus.replaceAll("_", " ")}.`,
+      });
+      await loadResponderData();
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleConsentToggle = async (nextConsent: boolean) => {
+    setTrackingConsent(nextConsent);
+    if (!nextConsent) {
+      setWatchEnabled(false);
+    }
+    if (realtime.socketState === "connected" && profile) {
+      const ack = await realtime.emitResponderStatus({
+        status: mapBackendStatusToSocket(profile.status),
+        activeDuty: profile.status !== "OFF_DUTY",
+        trackingConsent: nextConsent,
+        reason: nextConsent
+          ? "Responder granted live GPS consent"
+          : "Responder paused GPS consent",
+      });
+      setLastGpsAck(
+        ack.ok
+          ? nextConsent
+            ? "GPS tracking consent active on realtime server."
+            : "GPS tracking paused."
+          : `Status sync: ${ack.message ?? ack.errorCode}`,
+      );
+    }
+  };
+
+  const sendCoordinates = useCallback(
+    async (latitude: number, longitude: number, accuracyMeters: number) => {
+      if (!trackingConsent) {
+        setLastGpsAck("Enable active-duty GPS tracking consent first.");
+        return;
+      }
+      const trackingStatus =
+        primaryAssignment?.status === "ON_SITE"
+          ? "arriving"
+          : "active";
+
+      const ack = await realtime.emitLocationUpdate({
+        latitude,
+        longitude,
+        accuracyMeters,
+        assignmentId: primaryAssignment?.id,
+        trackingStatus,
+      });
+
+      if (ack.ok) {
+        setLastGpsAck(
+          `Sent (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) ±${Math.round(accuracyMeters)}m at ${new Date().toLocaleTimeString()}`,
+        );
+      } else {
+        setLastGpsAck(
+          `Rejected (${ack.errorCode ?? "ERR"}): ${ack.message ?? "Unknown error"}`,
+        );
+      }
+    },
+    [primaryAssignment?.id, primaryAssignment?.status, realtime, trackingConsent],
+  );
+
+  // Optional browser geolocation stream when responder enables both consent & watch
+  useEffect(() => {
+    if (!watchEnabled || !trackingConsent) {
+      if (watchIdRef.current !== null && typeof navigator !== "undefined") {
+        navigator.geolocation?.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      return;
+    }
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - lastWatchSentRef.current < 4500) return;
+        lastWatchSentRef.current = now;
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const acc = Math.max(pos.coords.accuracy || 15, 1);
+        setManualLat(lat.toFixed(5));
+        setManualLng(lng.toFixed(5));
+        setManualAccuracy(String(Math.round(acc)));
+        void sendCoordinates(lat, lng, acc);
+      },
+      (err) => {
+        setLastGpsAck(`Browser GPS error: ${err.message}. Use manual check-in.`);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
+    );
+
+    return () => {
+      if (watchIdRef.current !== null && typeof navigator !== "undefined") {
+        navigator.geolocation?.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
+  }, [watchEnabled, trackingConsent, sendCoordinates]);
+
+  const handleManualPing = async () => {
+    const lat = Number(manualLat);
+    const lng = Number(manualLng);
+    const acc = Number(manualAccuracy);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(acc)) {
+      setLastGpsAck("Enter valid finite numbers for latitude, longitude, and accuracy.");
+      return;
+    }
+    await sendCoordinates(lat, lng, acc);
+  };
+
+  const handleReportObstruction = async () => {
+    const lat = Number(manualLat);
+    const lng = Number(manualLng);
+    if (obstructionDesc.trim().length < 5) {
+      setObstructionStatus("Please describe the road obstruction (at least 5 characters).");
+      return;
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setObstructionStatus("Valid coordinates are required to report obstruction.");
+      return;
+    }
+
+    setBusyActionId("obstruction");
+    try {
+      const ack = await realtime.emitRouteObstruction({
+        incidentId: primaryAssignment?.incidentId,
+        assignmentId: primaryAssignment?.id,
+        latitude: lat,
+        longitude: lng,
+        severity: obstructionSeverity,
+        description: obstructionDesc.trim(),
+      });
+      if (ack.ok) {
+        setObstructionStatus(
+          "Road obstruction reported. Command reassessment triggered for officers.",
+        );
+        setObstructionDesc("");
+      } else {
+        setObstructionStatus(
+          `Failed (${ack.errorCode ?? "ERR"}): ${ack.message ?? "Unable to emit obstruction."}`,
+        );
+      }
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const liveSelfLocation = profile
+    ? realtime.responderLocations[profile.id]
+    : undefined;
+
+  const headingTitle =
+    section === "assignments"
+      ? "Active Assignments"
+      : section === "history"
+        ? "Dispatch History"
+        : "Responder Field Operations";
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[13px] font-medium text-primary">
+            Field Operations · {profile?.division ?? "Odisha Forest Division"}
+          </p>
+          <h1 className="mt-1 text-[28px] sm:text-[30px] font-semibold tracking-[-0.02em] text-foreground leading-tight">
+            {headingTitle}
+          </h1>
+          <p className="mt-1.5 text-[14px] text-text-secondary max-w-2xl">
+            {profile
+              ? `${profile.user?.name ?? session?.user.fullName} · ${profile.designation ?? "Rapid Response Unit"}`
+              : "Manage live duty availability, active dispatches, consent-gated GPS telemetry, and road obstruction reports."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge
+            tone={
+              realtime.socketState === "connected"
+                ? "success"
+                : realtime.socketState === "degraded"
+                  ? "warning"
+                  : "neutral"
+            }
+            showDot
+          >
+            Realtime: {realtime.socketState}
+          </StatusBadge>
+          {profile ? (
+            <StatusBadge
+              tone={
+                profile.status === "AVAILABLE"
+                  ? "success"
+                  : profile.status === "OFF_DUTY"
+                    ? "neutral"
+                    : "info"
+              }
+            >
+              Unit: {profile.status}
+            </StatusBadge>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void loadResponderData()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-secondary"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      {feedback ? (
+        <SurfaceCard elevation="soft" padding="sm" className="border-border">
+          <div className="flex items-center justify-between gap-3 text-[13px]">
+            <span className="font-medium text-foreground">{feedback.message}</span>
+            <StatusBadge tone={feedback.tone}>{feedback.tone}</StatusBadge>
+          </div>
+        </SurfaceCard>
+      ) : null}
+
+      {section === "overview" ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-foreground">
+                Duty Availability
+              </span>
+              <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+            </div>
+            <p className="text-[12px] text-text-secondary">
+              Toggle patrol shift availability. Locked automatically while an
+              assignment is active.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(["AVAILABLE", "UNAVAILABLE", "OFF_DUTY"] as const).map(
+                (st) => {
+                  const isCurrent = profile?.status === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={busyActionId !== null || isCurrent}
+                      onClick={() => void handleShiftStatusChange(st)}
+                      className={`h-8 rounded-lg border px-2.5 text-[12px] font-medium transition ${
+                        isCurrent
+                          ? "border-primary bg-primary text-white"
+                          : "border-border bg-surface text-foreground hover:bg-surface-secondary disabled:opacity-60"
+                      }`}
+                    >
+                      {st.replaceAll("_", " ")}
+                    </button>
+                  );
+                },
+              )}
+            </div>
+          </SurfaceCard>
+
+          <SurfaceCard elevation="raised" padding="md" className="space-y-3 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <LocateFixed className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span className="text-[13px] font-semibold text-foreground">
+                  Consent-Gated Live GPS Telemetry
+                </span>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={trackingConsent}
+                  onChange={(e) => void handleConsentToggle(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                Active-duty GPS consent enabled
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <label className="text-[12px] text-text-secondary">
+                Latitude
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={manualLat}
+                  onChange={(e) => setManualLat(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                />
+              </label>
+              <label className="text-[12px] text-text-secondary">
+                Longitude
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={manualLng}
+                  onChange={(e) => setManualLng(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                />
+              </label>
+              <label className="text-[12px] text-text-secondary">
+                Accuracy (m)
+                <input
+                  type="number"
+                  step="1"
+                  value={manualAccuracy}
+                  onChange={(e) => setManualAccuracy(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!trackingConsent}
+                onClick={() => void handleManualPing()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                Send GPS Check-In
+              </button>
+              <button
+                type="button"
+                disabled={!trackingConsent}
+                onClick={() => {
+                  if (
+                    !watchEnabled &&
+                    (typeof navigator === "undefined" || !navigator.geolocation)
+                  ) {
+                    setLastGpsAck(
+                      "Browser geolocation unsupported; use manual check-in.",
+                    );
+                    return;
+                  }
+                  setWatchEnabled((prev) => !prev);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                {watchEnabled ? "Stop Browser GPS Stream" : "Stream Browser GPS"}
+              </button>
+            </div>
+
+            {lastGpsAck ? (
+              <p className="text-[12px] text-text-secondary">{lastGpsAck}</p>
+            ) : null}
+            {liveSelfLocation ? (
+              <p className="text-[12px] text-text-muted">
+                Latest broadcasted position: {liveSelfLocation.latitude.toFixed(5)},{" "}
+                {liveSelfLocation.longitude.toFixed(5)} ·{" "}
+                {new Date(liveSelfLocation.recordedAt).toLocaleTimeString()}
+              </p>
+            ) : null}
+          </SurfaceCard>
+        </div>
+      ) : null}
+
+      {section !== "history" ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="h-4 w-4 text-primary" aria-hidden="true" />
+              <h2 className="text-[15px] font-semibold text-foreground">
+                Active Assignments ({activeAssignments.length})
+              </h2>
+            </div>
+          </div>
+
+          {loading ? (
+            <p className="text-[13px] text-text-secondary">Loading assignments...</p>
+          ) : activeAssignments.length === 0 ? (
+            <p className="text-[13px] text-text-secondary">
+              No active assignments right now. Stay AVAILABLE to receive officer dispatches.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {activeAssignments.map((assignment) => (
+                <div
+                  key={assignment.id}
+                  className="rounded-lg border border-border bg-surface-secondary/40 p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[14px] font-semibold text-foreground">
+                        {assignment.incident?.title ?? `Incident ${assignment.incidentId}`}
+                      </p>
+                      <p className="text-[12px] text-text-secondary">
+                        {assignment.incident?.village ?? "Village N/A"},{" "}
+                        {assignment.incident?.district ?? "Odisha"} · Risk:{" "}
+                        {assignment.incident?.riskLevel ?? "MEDIUM"} · Coords:{" "}
+                        {assignment.incident
+                          ? `${assignment.incident.latitude.toFixed(4)}, ${assignment.incident.longitude.toFixed(4)}`
+                          : "N/A"}
+                      </p>
+                    </div>
+                    <StatusBadge tone="info">{assignment.status}</StatusBadge>
+                  </div>
+
+                  {assignment.instructions ? (
+                    <p className="text-[13px] text-foreground">
+                      <span className="font-medium">Officer instructions:</span>{" "}
+                      {assignment.instructions}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap gap-2">
+                    {assignment.status === "PENDING" ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyActionId !== null}
+                          onClick={() =>
+                            void handleAssignmentAction(assignment, "ACCEPTED")
+                          }
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Accept Dispatch
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyActionId !== null}
+                          onClick={() =>
+                            void handleAssignmentAction(assignment, "REJECTED")
+                          }
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-60"
+                        >
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Reject (Trigger Reassessment)
+                        </button>
+                      </>
+                    ) : null}
+
+                    {assignment.status === "ACCEPTED" ? (
+                      <button
+                        type="button"
+                        disabled={busyActionId !== null}
+                        onClick={() =>
+                          void handleAssignmentAction(assignment, "EN_ROUTE")
+                        }
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                      >
+                        Mark En Route
+                      </button>
+                    ) : null}
+
+                    {assignment.status === "EN_ROUTE" ? (
+                      <button
+                        type="button"
+                        disabled={busyActionId !== null}
+                        onClick={() =>
+                          void handleAssignmentAction(assignment, "ON_SITE")
+                        }
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                      >
+                        Confirm Arrival (On Site)
+                      </button>
+                    ) : null}
+
+                    {assignment.status === "ON_SITE" ? (
+                      <button
+                        type="button"
+                        disabled={busyActionId !== null}
+                        onClick={() =>
+                          void handleAssignmentAction(assignment, "COMPLETED")
+                        }
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                      >
+                        Complete Field Response
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </SurfaceCard>
+      ) : null}
+
+      {section === "overview" ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Report Road Obstruction (Triggers Officer Reassessment)
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <label className="text-[12px] text-text-secondary">
+              Severity
+              <select
+                value={obstructionSeverity}
+                onChange={(e) =>
+                  setObstructionSeverity(
+                    e.target.value as "low" | "moderate" | "high" | "blocking",
+                  )
+                }
+                className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+              >
+                <option value="blocking">Blocking</option>
+                <option value="high">High</option>
+                <option value="moderate">Moderate</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
+            <label className="text-[12px] text-text-secondary sm:col-span-3">
+              Obstruction description
+              <input
+                type="text"
+                placeholder="e.g., Fallen sal tree blocking Chandaka forest track"
+                value={obstructionDesc}
+                onChange={(e) => setObstructionDesc(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busyActionId === "obstruction"}
+              onClick={() => void handleReportObstruction()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-60"
+            >
+              Emit Road Obstruction Event
+            </button>
+            {obstructionStatus ? (
+              <span className="text-[12px] text-text-secondary">
+                {obstructionStatus}
+              </span>
+            ) : null}
+          </div>
+        </SurfaceCard>
+      ) : null}
+
+      {section !== "assignments" ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <History className="h-4 w-4 text-text-secondary" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Assignment History ({pastAssignments.length})
+            </h2>
+          </div>
+
+          {pastAssignments.length === 0 ? (
+            <p className="text-[13px] text-text-secondary">
+              No completed, rejected, or cancelled dispatches recorded yet.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {pastAssignments.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-[13px]"
+                >
+                  <div>
+                    <span className="font-medium text-foreground">
+                      {item.incident?.title ?? item.incidentId}
+                    </span>
+                    <span className="ml-2 text-text-secondary">
+                      {item.incident?.village ?? ""} ·{" "}
+                      {new Date(item.updatedAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <StatusBadge
+                    tone={
+                      item.status === "COMPLETED"
+                        ? "success"
+                        : item.status === "REJECTED"
+                          ? "critical"
+                          : "neutral"
+                    }
+                  >
+                    {item.status}
+                  </StatusBadge>
+                </div>
+              ))}
+            </div>
+          )}
+        </SurfaceCard>
+      ) : null}
+    </div>
+  );
+}

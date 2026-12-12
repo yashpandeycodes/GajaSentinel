@@ -105,7 +105,7 @@ CREATE INDEX IF NOT EXISTS idx_incidents_reported_at ON incidents(reported_at DE
 CREATE TABLE IF NOT EXISTS responder_location_history (
   id BIGSERIAL PRIMARY KEY,
   event_id TEXT NOT NULL UNIQUE,
-  responder_id TEXT NOT NULL REFERENCES responders(id) ON DELETE CASCADE,
+  responder_id TEXT NOT NULL,
   assignment_id TEXT,
   location GEOGRAPHY(Point, 4326) NOT NULL,
   accuracy_meters DOUBLE PRECISION NOT NULL,
@@ -165,7 +165,7 @@ CREATE INDEX IF NOT EXISTS idx_geofence_events_entity_time
 CREATE TABLE IF NOT EXISTS road_obstructions (
   id TEXT PRIMARY KEY,
   division_id TEXT NOT NULL REFERENCES divisions(id) ON DELETE RESTRICT,
-  incident_id TEXT REFERENCES incidents(id) ON DELETE SET NULL,
+  incident_id TEXT,
   reported_by_user_id TEXT NOT NULL,
   description TEXT NOT NULL,
   severity TEXT NOT NULL DEFAULT 'high' CHECK (severity IN ('low', 'medium', 'high', 'blocking')),
