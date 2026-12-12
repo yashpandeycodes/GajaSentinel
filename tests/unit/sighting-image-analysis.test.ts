@@ -461,7 +461,7 @@ describe("Multimodal Elephant Sighting Image Analysis System", () => {
     const form = new FormData();
     form.append(
       "file",
-      new File([makeValidPngBuffer(55)], "elephant.png", { type: "image/png" }),
+      new File([new Uint8Array(makeValidPngBuffer(55))], "elephant.png", { type: "image/png" }),
     );
     form.append("mode", "async");
     form.append("reportId", "rep-http-1");

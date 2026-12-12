@@ -21,6 +21,9 @@ import type {
 export interface AuthAdapter {
   readonly mode: "backend" | "demo";
   login(credentials: LoginCredentials): Promise<AuthResult<AuthSession>>;
+  loginQuickRole?(
+    role: "CITIZEN" | "OFFICER" | "RESPONDER",
+  ): Promise<AuthResult<AuthSession>>;
   registerCitizen(
     payload: RegistrationData,
   ): Promise<AuthResult<{ message: string }>>;

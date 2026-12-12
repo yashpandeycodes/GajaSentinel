@@ -256,7 +256,7 @@ describe("Gemini Function Calling & Controlled Backend Tool Execution", () => {
     const operationalData = createMockOperationalDataAdapter();
     operationalData.incidents.getIncidentById = vi.fn(
       () =>
-        new Promise((resolve) => {
+        new Promise<null>((resolve) => {
           setTimeout(() => resolve(null), 150);
         }),
     );

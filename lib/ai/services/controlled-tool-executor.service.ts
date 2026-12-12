@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { COMMANDER_SYSTEM_INSTRUCTION } from "@/lib/commander";
 import { AIServiceError } from "../errors";
 import {
   createAIErrorResponse,
@@ -19,7 +18,8 @@ import type {
 import type { AIAuditService } from "./ai-audit.service";
 import type { GeminiClientService } from "./gemini-client.service";
 
-const DEFAULT_CONTROLLED_SYSTEM_INSTRUCTION = `${COMMANDER_SYSTEM_INSTRUCTION}
+const DEFAULT_CONTROLLED_SYSTEM_INSTRUCTION = `You are the GAJASENTINEL AI Forest Intelligence Commander supporting Forest Officers in Odisha.
+Provide grounded, safety-first, advisory operational intelligence with human-officer approval always required.
 
 TOOL EXECUTION RULES:
 - Only invoke approved read-only tools provided in your tool declarations.

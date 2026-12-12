@@ -207,6 +207,26 @@ export async function GET(request: Request) {
       );
     }
 
+    if (record.workflowStatus === "FAILED") {
+      return NextResponse.json(
+        {
+          ...createAIErrorResponse({
+            error: {
+              code: "UPSTREAM_ERROR",
+              message: record.errorMessage ?? "Voice analysis failed.",
+              retryable: true,
+              statusCode: 502,
+            },
+            model: record.modelName,
+            processingTime: Date.now() - startedAt,
+            requestId: record.requestId,
+          }),
+          data: record,
+        },
+        { status: 200, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     return NextResponse.json(
       createAISuccessResponse({
         data: record,
@@ -216,11 +236,9 @@ export async function GET(request: Request) {
         status:
           record.workflowStatus === "COMPLETED"
             ? "REQUIRES_REVIEW"
-            : record.workflowStatus === "FAILED"
-              ? "FAILED"
-              : record.workflowStatus === "ANALYSING"
-                ? "PROCESSING"
-                : "QUEUED",
+            : record.workflowStatus === "ANALYSING"
+              ? "PROCESSING"
+              : "QUEUED",
       }),
       { status: 200, headers: { "Cache-Control": "no-store" } },
     );

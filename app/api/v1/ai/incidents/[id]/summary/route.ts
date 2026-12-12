@@ -7,6 +7,10 @@ import {
   loadAIConfig,
   type IncidentSummarizationInput,
 } from "@/lib/ai";
+import {
+  buildFallbackIncidentSummary,
+  isFallbackEligibleError,
+} from "@/lib/ai/services/fallback-intelligence";
 import { requireAuth } from "@/lib/authorization";
 
 async function hydrateIncidentInputFromDb(
@@ -231,8 +235,45 @@ export async function POST(
     summaryInput as IncidentSummarizationInput,
     ctx,
   );
-  return NextResponse.json(res, {
-    status: res.success ? 200 : res.error?.statusCode ?? 502,
-    headers: { "Cache-Control": "no-store" },
-  });
+
+  if (!res.success && isFallbackEligibleError(res.error)) {
+    const reason = res.error?.code ?? "UPSTREAM_ERROR";
+    const fallback = buildFallbackIncidentSummary(
+      summaryInput as IncidentSummarizationInput,
+      reason,
+    );
+    const wrapped = createAISuccessResponse({
+      data: fallback,
+      model: fallback.modelName,
+      processingTime: res.processingTime,
+      requestId: res.requestId,
+      status: "REQUIRES_REVIEW",
+    });
+    await runtime.auditService.recordOperation({
+      operation: "INCIDENT_SUMMARIZATION",
+      response: wrapped,
+      context: ctx,
+      requiresHumanApproval: true,
+      outputSummary: `fallback summary (${reason}) incident=${id}`,
+    });
+    return NextResponse.json(
+      {
+        ...wrapped,
+        fallbackUsed: true,
+        fallbackReason: reason,
+      },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  return NextResponse.json(
+    {
+      ...res,
+      fallbackUsed: false,
+    },
+    {
+      status: res.success ? 200 : res.error?.statusCode ?? 502,
+      headers: { "Cache-Control": "no-store" },
+    },
+  );
 }

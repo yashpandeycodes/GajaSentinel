@@ -187,4 +187,34 @@ describe('ApiAuthAdapter (Member 1 <-> Member 2 Auth Integration)', () => {
     const logoutRes = await adapter.logout();
     expect(logoutRes).toEqual({ ok: true, data: undefined });
   });
+
+  it('logs in quickly via POST /api/v1/auth/demo-login for non-admin roles', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          user: {
+            id: 'usr-cit',
+            name: 'Village Citizen',
+            email: 'citizen@gajasentinel.test',
+            role: 'CITIZEN',
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const adapter = new ApiAuthAdapter();
+    const res = await adapter.loginQuickRole('CITIZEN');
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/demo-login',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        body: JSON.stringify({ role: 'CITIZEN' }),
+      }),
+    );
+  });
 });
