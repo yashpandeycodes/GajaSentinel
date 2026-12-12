@@ -1,5 +1,9 @@
 import { IS_DEMO_AUTH_ENABLED } from "@/config/auth";
-import { DEMO_CITIZEN_REPORTS, DEMO_SAFETY_ALERTS } from "@/data/mock/citizen-data";
+import { DEMO_SAFETY_ALERTS } from "@/data/mock/citizen-data";
+import {
+  getDemoCitizenReportsForUser,
+  submitDemoCitizenSighting,
+} from "@/lib/operations/demo-operations-store";
 import type {
   AuthenticatedUser,
   SafetyAlert,
@@ -13,13 +17,11 @@ import type {
 } from "./contracts";
 
 /**
- * In-memory demo report store for the active browser session only.
- * Sensitive GPS coordinates, photographs, and voice recordings are intentionally
- * NOT persisted to localStorage or sessionStorage.
+ * Development-only Citizen reporting adapter backed by the shared in-memory
+ * demo operations store so submitted sightings enter the officer verification queue.
+ * Sensitive GPS coordinates, photographs, and audio recordings are NEVER persisted
+ * to localStorage or sessionStorage.
  */
-let demoReportsStore: SightingReport[] = [...DEMO_CITIZEN_REPORTS];
-let demoSequence = 1042;
-
 export class DemoCitizenAdapter implements CitizenReportingAdapter {
   public readonly mode = "demo" as const;
 
@@ -36,14 +38,10 @@ export class DemoCitizenAdapter implements CitizenReportingAdapter {
       };
     }
 
-    // Demo ownership check: each demo citizen sees only their own demo reports
-    const scopedReports = demoReportsStore
-      .filter((report) => report.reporterUserId === user.id)
-      .sort(
-        (a, b) => Date.parse(b.submittedAtIso) - Date.parse(a.submittedAtIso),
-      );
-
-    return { ok: true, data: scopedReports };
+    return {
+      ok: true,
+      data: getDemoCitizenReportsForUser(user.id),
+    };
   }
 
   public async submitSighting(
@@ -61,32 +59,9 @@ export class DemoCitizenAdapter implements CitizenReportingAdapter {
     }
 
     // Brief realistic async delay for duplicate-submit protection testing
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await new Promise((resolve) => setTimeout(resolve, 350));
 
-    demoSequence += 1;
-    const reportId = `DEMO-RPT-${demoSequence}`;
-    const newReport: SightingReport = {
-      id: reportId,
-      reporterUserId: user.id,
-      observedAtIso: draft.observedAtIso,
-      submittedAtIso: new Date().toISOString(),
-      elephantCount: draft.elephantCount,
-      localityName: draft.location.localityName.trim(),
-      districtOrBlock: draft.location.districtOrBlock?.trim() || undefined,
-      hasGpsCoordinates: Boolean(draft.location.gps),
-      gpsAccuracyMeters: draft.location.gps?.accuracyMeters,
-      movementDirection: draft.movementDirection,
-      description: draft.description.trim() || undefined,
-      hasPhotoEvidence: Boolean(draft.evidence.image),
-      hasVoiceEvidence: Boolean(draft.evidence.audio),
-      voiceDurationSeconds: draft.evidence.audio?.durationSeconds,
-      submissionStatus: "DEMO_SUBMITTED",
-      verificationStatus: "PENDING_VERIFICATION",
-      reportStatus: "SUBMITTED",
-      isDemo: true,
-    };
-
-    demoReportsStore = [newReport, ...demoReportsStore];
+    const newReport = submitDemoCitizenSighting(draft, user);
 
     return {
       ok: true,

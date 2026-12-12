@@ -5,6 +5,7 @@ import type { UserRole } from "@/types";
 import { AuthProvider } from "./auth-provider";
 import { CitizenProvider } from "./citizen-provider";
 import { LocaleProvider } from "./locale-provider";
+import { OperationsProvider } from "./operations-provider";
 import { ShellProvider } from "./shell-provider";
 
 interface AppProvidersProps {
@@ -17,7 +18,9 @@ export function AppProviders({ children, initialRole }: AppProvidersProps) {
     <LocaleProvider>
       <AuthProvider>
         <CitizenProvider>
-          <ShellProvider initialRole={initialRole}>{children}</ShellProvider>
+          <OperationsProvider>
+            <ShellProvider initialRole={initialRole}>{children}</ShellProvider>
+          </OperationsProvider>
         </CitizenProvider>
       </AuthProvider>
     </LocaleProvider>
