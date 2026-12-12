@@ -18,6 +18,7 @@ import { ResponderAvailabilityBadge } from "@/components/officer/incident-badges
 import { LogIncidentModal } from "@/components/officer/log-incident-modal";
 import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { SectionHeader } from "@/components/shared/section-header";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { INCIDENT_PRIORITY_CONFIG } from "@/config/officer-statuses";
 import { SITE_CONFIG } from "@/config/site";
@@ -28,6 +29,7 @@ import {
 } from "@/data/mock/officer-dashboard";
 import { useAuth } from "@/hooks/use-auth";
 import { useOperations } from "@/hooks/use-operations";
+import { useRealtime } from "@/providers/realtime-provider";
 import { downloadIncidentBriefFile } from "@/lib/operations/export-brief";
 import {
   formatHerdCountLabel,
@@ -37,8 +39,28 @@ import type {
   ActivityEvent,
   Incident,
   IncidentSummary,
+  IntelligenceAdvisory,
   KpiMetric,
+  MapResponderMarker,
+  MapZonePlaceholder,
 } from "@/types";
+
+function projectCoordsToGrid(label?: string, index = 0) {
+  const nums = label?.match(/-?\d+(?:\.\d+)?/g);
+  if (nums && nums.length >= 2) {
+    const lat = Number(nums[0]);
+    const lng = Number(nums[1]);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const leftPercent = Math.min(90, Math.max(10, ((lng - 82.0) / 5.6) * 100));
+      const topPercent = Math.min(88, Math.max(12, ((22.6 - lat) / 3.6) * 100));
+      return { topPercent, leftPercent };
+    }
+  }
+  return {
+    topPercent: 24 + ((index * 17) % 58),
+    leftPercent: 20 + ((index * 23) % 62),
+  };
+}
 
 function mapIncidentToSummary(inc: Incident): IncidentSummary {
   const severity =
@@ -88,6 +110,7 @@ function mapIncidentToSummary(inc: Incident): IncidentSummary {
 
 export function OfficerDashboardView() {
   const { session } = useAuth();
+  const realtime = useRealtime();
   const {
     incidents,
     sightings,
@@ -268,6 +291,93 @@ export function OfficerDashboardView() {
     });
   };
 
+  const mapZones: readonly MapZonePlaceholder[] = useMemo(() => {
+    if (isDemoData) return SAMPLE_MAP_ZONES;
+    return incidents
+      .filter((i) => i.operationalStatus !== "RESOLVED")
+      .slice(0, 8)
+      .map((inc, idx) => ({
+        id: inc.id,
+        code: inc.code,
+        name: inc.generalLocation,
+        riskLevel:
+          inc.priority === "CRITICAL"
+            ? "critical"
+            : inc.priority === "HIGH"
+              ? "elevated"
+              : "monitored",
+        gridPosition: projectCoordsToGrid(inc.coordinatesLabel, idx),
+        activeUnits: inc.assignedResponderId ? 1 : 0,
+        recentSightings: inc.associatedReportIds.length || 1,
+        settlementsNearby: inc.settlementExposures.length,
+      }));
+  }, [incidents, isDemoData]);
+
+  const mapResponders: readonly MapResponderMarker[] = useMemo(() => {
+    if (isDemoData) return SAMPLE_MAP_RESPONDERS;
+    return responders.slice(0, 6).map((resp, idx) => {
+      const liveLoc = realtime.responderLocations[resp.id];
+      const gridPosition = liveLoc
+        ? projectCoordsToGrid(`${liveLoc.latitude}, ${liveLoc.longitude}`, idx)
+        : projectCoordsToGrid(resp.lastKnownSectorLabel, idx + 2);
+      return {
+        id: resp.id,
+        callsign: resp.unitCode,
+        sector: resp.operationalArea,
+        status: resp.availability === "AVAILABLE" ? "available" : "en-route",
+        gridPosition,
+      };
+    });
+  }, [isDemoData, realtime.responderLocations, responders]);
+
+  const corridorAdvisories: readonly IntelligenceAdvisory[] = useMemo(() => {
+    if (isDemoData) return SAMPLE_CORRIDOR_ADVISORIES;
+    const fromRealtimePlans: IntelligenceAdvisory[] = realtime.aiPlanEvents
+      .slice(0, 2)
+      .map((plan) => ({
+        id: plan.eventId,
+        corridorName: `${plan.divisionId} · Reassessment`,
+        windowLabel: new Date(plan.timestamp).toLocaleTimeString(),
+        confidenceLabel: "Live Reassessment",
+        summary: plan.triggerReason,
+        riskLevel: "high",
+      }));
+
+    const fromIncidents: IntelligenceAdvisory[] = incidents
+      .filter(
+        (i) =>
+          i.operationalStatus !== "RESOLVED" &&
+          (i.priority === "CRITICAL" || i.priority === "HIGH" || i.priority === "MODERATE"),
+      )
+      .slice(0, 3)
+      .map((inc) => ({
+        id: `adv-${inc.id}`,
+        corridorName: `${inc.generalLocation} · ${inc.districtOrArea}`,
+        windowLabel: formatShortTimestamp(inc.updatedAtIso),
+        confidenceLabel: inc.verificationStatus.replaceAll("_", " "),
+        summary: inc.summary,
+        riskLevel:
+          inc.priority === "CRITICAL" || inc.priority === "HIGH"
+            ? "high"
+            : "moderate",
+      }));
+
+    const combined = [...fromRealtimePlans, ...fromIncidents].slice(0, 3);
+    if (combined.length > 0) return combined;
+
+    return [
+      {
+        id: "corridor-clear",
+        corridorName: SITE_CONFIG.divisionLabel,
+        windowLabel: "Live status",
+        confidenceLabel: "Monitored",
+        summary:
+          "No active high-risk corridor alerts reported in Supabase. Verified incidents and AI Commander signals appear here automatically.",
+        riskLevel: "moderate",
+      },
+    ];
+  }, [incidents, isDemoData, realtime.aiPlanEvents]);
+
   return (
     <div className="space-y-5">
       {/* Editorial Page Header */}
@@ -286,13 +396,16 @@ export function OfficerDashboardView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
-          <SampleDataNotice
-            label={
-              isDemoData
-                ? "Preview · Shared demonstration data"
-                : SITE_CONFIG.demoIndicator
-            }
-          />
+          {isDemoData ? (
+            <SampleDataNotice label="Preview · Shared demonstration data" />
+          ) : (
+            <StatusBadge
+              tone={realtime.socketState === "connected" ? "success" : "info"}
+              showDot
+            >
+              Live Operations · {realtime.socketState}
+            </StatusBadge>
+          )}
           <button
             type="button"
             disabled={incidents.length === 0}
@@ -332,8 +445,13 @@ export function OfficerDashboardView() {
       {/* 65% Geospatial Map + 35% Operational Activity Split */}
       <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
         <GeospatialMapPlaceholder
-          zones={SAMPLE_MAP_ZONES}
-          responders={SAMPLE_MAP_RESPONDERS}
+          zones={mapZones}
+          responders={mapResponders}
+          subtitle={
+            isDemoData
+              ? "Schematic cartographic preview · Demo data"
+              : `Live Supabase & Socket.IO sector view (${realtime.socketState}) · Open Live Map for full PostGIS grid`
+          }
         />
         <ActivityFeed events={activityFeedEvents} />
       </div>
@@ -432,7 +550,7 @@ export function OfficerDashboardView() {
             </ul>
           </SurfaceCard>
 
-          <CorridorAdvisoryStrip advisories={SAMPLE_CORRIDOR_ADVISORIES} />
+          <CorridorAdvisoryStrip advisories={corridorAdvisories} />
         </div>
       </div>
 

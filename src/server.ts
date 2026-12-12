@@ -12,6 +12,13 @@ import { createRoutingProvider } from './adapters/routing/routing-provider';
 import { loadEnv, type AppEnv } from './config/env';
 import { createLogger } from './config/logger';
 import { AuthVerificationError, type AuthenticatedUser, type AuthVerifier } from './contracts/auth.contract';
+import type {
+  AiPlanEventPayload,
+  AlertPublishedPayload,
+  AssignmentEventPayload,
+  IncidentEventPayload,
+  SightingCreatedPayload,
+} from './contracts/events.contract';
 import { roomName, type AckResponse } from './contracts/events.contract';
 import type { GeospatialRepositoryPort, PersistencePort } from './contracts/persistence.contract';
 import type { OperationalStateStore } from './contracts/redis.contract';
@@ -68,8 +75,18 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
   res.writeHead(statusCode, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(payload),
+    'access-control-allow-origin': '*',
   });
   res.end(payload);
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  return raw ? JSON.parse(raw) : null;
 }
 
 function extractBearerToken(req: IncomingMessage): string | null {
@@ -225,6 +242,92 @@ export async function createMember3Runtime(options: Member3RuntimeOptions = {}):
         timestamp: new Date().toISOString(),
       });
       return;
+    }
+
+    // Internal authenticated bridge endpoint for Member 2 Next.js API mutations
+    if (req.method === 'POST' && reqUrl.pathname === '/internal/events/publish') {
+      const expectedSecret =
+        env.AUTH_JWT_SECRET?.trim() || process.env.JWT_SECRET?.trim();
+      const providedSecret = req.headers['x-internal-secret'];
+      if (
+        !expectedSecret ||
+        typeof providedSecret !== 'string' ||
+        providedSecret.length !== expectedSecret.length ||
+        !crypto.timingSafeEqual(Buffer.from(providedSecret), Buffer.from(expectedSecret))
+      ) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED', message: 'Invalid internal secret.' });
+        return;
+      }
+
+      try {
+        const body = (await readJsonBody(req)) as {
+          eventName?: string;
+          divisionId?: string;
+          actorUserId?: string;
+          payload?: Record<string, unknown>;
+        } | null;
+
+        if (!body?.eventName || !body.payload) {
+          sendJson(res, 400, { error: 'VALIDATION_ERROR', message: 'Missing eventName or payload.' });
+          return;
+        }
+
+        const divisionId =
+          body.divisionId ||
+          (typeof body.payload.divisionId === 'string' ? body.payload.divisionId : 'Odisha Forest Division');
+        knownDivisions.add(divisionId);
+
+        switch (body.eventName) {
+          case 'sighting:created':
+            await socketServer.broadcaster.broadcastSightingOrIncident(
+              'sighting:created',
+              body.payload as unknown as SightingCreatedPayload,
+              { actorUserId: body.actorUserId },
+            );
+            break;
+          case 'incident:created':
+          case 'incident:verified':
+          case 'incident:updated':
+            await socketServer.broadcaster.broadcastSightingOrIncident(
+              body.eventName,
+              body.payload as unknown as IncidentEventPayload,
+              { actorUserId: body.actorUserId },
+            );
+            break;
+          case 'assignment:created':
+          case 'assignment:updated':
+            await socketServer.broadcaster.broadcastAssignment(
+              body.eventName,
+              body.payload as unknown as AssignmentEventPayload,
+              { actorUserId: body.actorUserId },
+            );
+            break;
+          case 'ai:plan:generated':
+          case 'ai:plan:revised':
+            await socketServer.broadcaster.broadcastAiPlan(
+              body.eventName,
+              body.payload as unknown as AiPlanEventPayload,
+              { actorUserId: body.actorUserId },
+            );
+            break;
+          case 'alert:published':
+            await socketServer.broadcaster.broadcastAlertPublished(
+              body.payload as unknown as AlertPublishedPayload,
+              { actorUserId: body.actorUserId },
+            );
+            break;
+          default:
+            sendJson(res, 400, { error: 'UNSUPPORTED_EVENT', message: `Unsupported event: ${body.eventName}` });
+            return;
+        }
+
+        sendJson(res, 200, { ok: true, eventName: body.eventName });
+        return;
+      } catch (err) {
+        logger.warn({ err }, 'Failed to publish internal domain event');
+        sendJson(res, 400, { error: 'BAD_REQUEST', message: 'Invalid JSON payload.' });
+        return;
+      }
     }
 
     // Authenticated read-only spatial endpoints for Member 1 (maps) & Member 4 (AI Commander)

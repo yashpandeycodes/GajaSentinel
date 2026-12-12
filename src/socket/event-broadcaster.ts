@@ -189,13 +189,12 @@ export class RealtimeEventBroadcaster {
       },
     };
 
-    if (eventName === 'sighting:created') {
-      await this.emitToRooms(staffRooms, eventName, staffPayload as SightingCreatedPayload, options);
-    } else {
-      await this.emitToRooms(staffRooms, eventName, staffPayload as IncidentEventPayload, options);
-    }
-
     if (options?.includePublic === false) {
+      if (eventName === 'sighting:created') {
+        await this.emitToRooms(staffRooms, eventName, staffPayload as SightingCreatedPayload, options);
+      } else {
+        await this.emitToRooms(staffRooms, eventName, staffPayload as IncidentEventPayload, options);
+      }
       return;
     }
 
@@ -234,19 +233,25 @@ export class RealtimeEventBroadcaster {
     };
 
     if (eventName === 'sighting:created') {
-      await this.emitToRooms(
-        publicRooms,
-        eventName,
-        publicPayload as SightingCreatedPayload,
-        publicOptions,
-      );
+      await Promise.all([
+        this.emitToRooms(staffRooms, eventName, staffPayload as SightingCreatedPayload, options),
+        this.emitToRooms(
+          publicRooms,
+          eventName,
+          publicPayload as SightingCreatedPayload,
+          publicOptions,
+        ),
+      ]);
     } else {
-      await this.emitToRooms(
-        publicRooms,
-        eventName,
-        publicPayload as IncidentEventPayload,
-        publicOptions,
-      );
+      await Promise.all([
+        this.emitToRooms(staffRooms, eventName, staffPayload as IncidentEventPayload, options),
+        this.emitToRooms(
+          publicRooms,
+          eventName,
+          publicPayload as IncidentEventPayload,
+          publicOptions,
+        ),
+      ]);
     }
   }
 

@@ -14,6 +14,7 @@ import {
   getAllowedAssignmentTransitions,
   getResponderStatus,
 } from "@/lib/assignment-lifecycle";
+import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 
 import type { Prisma } from
   "@/generated/prisma/client";
@@ -299,6 +300,27 @@ export async function PATCH(
         };
       }
     );
+
+    const realtimeAssignmentStatus =
+      nextStatus === "ACCEPTED" || nextStatus === "EN_ROUTE"
+        ? "accepted"
+        : nextStatus === "REJECTED" || nextStatus === "CANCELLED"
+          ? "rejected"
+          : nextStatus === "ON_SITE"
+            ? "arrived"
+            : "completed";
+
+    void publishRealtimeDomainEvent({
+      eventName: "assignment:updated",
+      divisionId: outcome.assignment.responder?.division ?? undefined,
+      actorUserId: auth.user.id,
+      payload: {
+        assignmentId: outcome.assignment.id,
+        incidentId: outcome.assignment.incidentId,
+        responderId: outcome.assignment.responderId,
+        status: realtimeAssignmentStatus,
+      },
+    });
 
     return NextResponse.json({
       success: true,
