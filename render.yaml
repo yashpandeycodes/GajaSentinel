@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: gajasentinel-realtime
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run realtime:start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REALTIME_HOST
+        value: 0.0.0.0
+      - key: AUTH_PROVIDER_MODE
+        value: hmac
+      - key: REDIS_ENABLE_ADAPTER
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: AUTH_JWT_SECRET
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { CITIZEN_UPLOAD_CONFIG } from "@/lib/citizen/validation";
 import { assertServerSide } from "../config";
@@ -326,8 +327,12 @@ export class LocalEvidenceStorageAdapter implements EvidenceStoragePort {
 
   constructor(rootDir?: string) {
     assertServerSide("LocalEvidenceStorageAdapter");
+    const defaultBase =
+      process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+        ? path.join(/*turbopackIgnore: true*/ os.tmpdir(), "gajasentinel-evidence")
+        : path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "evidence");
     this.rootDir = path.resolve(
-      rootDir ?? process.env.EVIDENCE_STORAGE_DIR ?? path.join(process.cwd(), ".data", "evidence"),
+      /*turbopackIgnore: true*/ rootDir ?? process.env.EVIDENCE_STORAGE_DIR ?? defaultBase,
     );
   }
 
