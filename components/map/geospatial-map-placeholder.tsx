@@ -12,6 +12,7 @@ import {
 import { SectionHeader } from "@/components/shared/section-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
+import { useTheme } from "@/providers/theme-provider";
 import type { MapResponderMarker, MapZonePlaceholder } from "@/types";
 
 interface GeospatialMapPlaceholderProps {
@@ -56,6 +57,8 @@ export function GeospatialMapPlaceholder({
   responders = [],
   subtitle = "Schematic cartographic preview · GIS engine offline",
 }: GeospatialMapPlaceholderProps) {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     zones[1]?.id ?? zones[0]?.id ?? "",
   );
@@ -118,40 +121,40 @@ export function GeospatialMapPlaceholder({
           aria-hidden="true"
           className="absolute inset-0 h-full w-full"
         >
-          {/* Base Pale Ivory Land */}
-          <rect width="900" height="460" fill="#F2F3EE" />
+          {/* Base Land */}
+          <rect width="900" height="460" fill={isDark ? "#191B1F" : "#F2F3EE"} />
 
           {/* Subtle Terrain Contours */}
           <path
             d="M-20 120 Q 180 90 340 140 T 680 110 T 930 150"
             fill="none"
-            stroke="#E5E8E0"
+            stroke={isDark ? "#23272D" : "#E5E8E0"}
             strokeWidth="1.5"
           />
           <path
             d="M-20 340 Q 210 300 410 350 T 760 315 T 930 340"
             fill="none"
-            stroke="#E5E8E0"
+            stroke={isDark ? "#23272D" : "#E5E8E0"}
             strokeWidth="1.5"
           />
 
           {/* Muted Sage Forest Reserve Regions */}
           <path
             d="M35 35 C 150 20, 275 45, 345 110 C 405 165, 385 255, 310 295 C 220 340, 95 315, 45 235 C 10 175, 0 80, 35 35 Z"
-            fill="#DCE7DD"
-            stroke="#C9DACB"
+            fill={isDark ? "#1E2B24" : "#DCE7DD"}
+            stroke={isDark ? "#2C3E34" : "#C9DACB"}
             strokeWidth="1.2"
           />
           <path
             d="M490 45 C 625 25, 780 40, 855 115 C 895 155, 880 250, 815 290 C 735 335, 610 315, 535 250 C 460 185, 435 90, 490 45 Z"
-            fill="#DCE7DD"
-            stroke="#C9DACB"
+            fill={isDark ? "#1E2B24" : "#DCE7DD"}
+            stroke={isDark ? "#2C3E34" : "#C9DACB"}
             strokeWidth="1.2"
           />
           <path
             d="M275 305 C 365 270, 505 280, 575 335 C 620 370, 595 435, 515 445 C 425 455, 295 435, 250 385 C 225 355, 235 320, 275 305 Z"
-            fill="#E3ECE2"
-            stroke="#CFDDCF"
+            fill={isDark ? "#1C2621" : "#E3ECE2"}
+            stroke={isDark ? "#2A3A31" : "#CFDDCF"}
             strokeWidth="1.2"
           />
 
@@ -159,14 +162,14 @@ export function GeospatialMapPlaceholder({
           <path
             d="M-20 275 C 120 265, 210 215, 335 225 C 460 235, 515 170, 645 175 C 760 180, 825 230, 925 215"
             fill="none"
-            stroke="#C8DCEB"
+            stroke={isDark ? "#1B2C3B" : "#C8DCEB"}
             strokeWidth="20"
             strokeLinecap="round"
           />
           <path
             d="M-20 275 C 120 265, 210 215, 335 225 C 460 235, 515 170, 645 175 C 760 180, 825 230, 925 215"
             fill="none"
-            stroke="#D6E6F2"
+            stroke={isDark ? "#223648" : "#D6E6F2"}
             strokeWidth="14"
             strokeLinecap="round"
           />
@@ -176,8 +179,8 @@ export function GeospatialMapPlaceholder({
             cy="345"
             rx="42"
             ry="22"
-            fill="#D4E4F0"
-            stroke="#B9CFE0"
+            fill={isDark ? "#203344" : "#D4E4F0"}
+            stroke={isDark ? "#2D475E" : "#B9CFE0"}
             strokeWidth="1.2"
           />
 
@@ -185,32 +188,32 @@ export function GeospatialMapPlaceholder({
           <path
             d="M0 95 L 360 142 L 620 120 L 900 168"
             fill="none"
-            stroke="#FFFFFF"
+            stroke={isDark ? "#2A2F36" : "#FFFFFF"}
             strokeWidth="5"
           />
           <path
             d="M0 95 L 360 142 L 620 120 L 900 168"
             fill="none"
-            stroke="#D3D8D0"
+            stroke={isDark ? "#141619" : "#D3D8D0"}
             strokeWidth="1.5"
           />
           <path
             d="M285 0 L 345 140 L 460 295 L 555 460"
             fill="none"
-            stroke="#FFFFFF"
+            stroke={isDark ? "#2A2F36" : "#FFFFFF"}
             strokeWidth="4.5"
           />
           <path
             d="M285 0 L 345 140 L 460 295 L 555 460"
             fill="none"
-            stroke="#D3D8D0"
+            stroke={isDark ? "#141619" : "#D3D8D0"}
             strokeWidth="1.25"
           />
           {/* Dashed Forest Patrol Track */}
           <path
             d="M175 185 C 275 190, 415 185, 560 215 C 660 235, 740 275, 815 320"
             fill="none"
-            stroke="#9BA89E"
+            stroke={isDark ? "#526458" : "#9BA89E"}
             strokeWidth="1.5"
             strokeDasharray="5 5"
           />
@@ -219,7 +222,7 @@ export function GeospatialMapPlaceholder({
           <text
             x="115"
             y="165"
-            fill="#5D7060"
+            fill={isDark ? "#8BA391" : "#5D7060"}
             fontSize="11"
             fontWeight="500"
             letterSpacing="0.02em"
@@ -229,7 +232,7 @@ export function GeospatialMapPlaceholder({
           <text
             x="635"
             y="120"
-            fill="#5D7060"
+            fill={isDark ? "#8BA391" : "#5D7060"}
             fontSize="11"
             fontWeight="500"
             letterSpacing="0.02em"
@@ -239,7 +242,7 @@ export function GeospatialMapPlaceholder({
           <text
             x="345"
             y="392"
-            fill="#5D7060"
+            fill={isDark ? "#8BA391" : "#5D7060"}
             fontSize="11"
             fontWeight="500"
             letterSpacing="0.02em"
@@ -249,7 +252,7 @@ export function GeospatialMapPlaceholder({
           <text
             x="235"
             y="245"
-            fill="#4B6E8C"
+            fill={isDark ? "#749BC2" : "#4B6E8C"}
             fontSize="10"
             fontWeight="500"
           >
@@ -258,7 +261,7 @@ export function GeospatialMapPlaceholder({
           <text
             x="665"
             y="348"
-            fill="#6E7870"
+            fill={isDark ? "#868E96" : "#6E7870"}
             fontSize="10"
             fontWeight="500"
           >
