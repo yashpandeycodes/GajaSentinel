@@ -14,7 +14,7 @@ import {
   Search,
   Trees,
 } from "lucide-react";
-import { LiveMapCanvas } from "@/components/officer/map/live-map-canvas";
+import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
@@ -34,8 +34,6 @@ import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import {
   buildMergedMapIncidents,
   buildMergedMapResponders,
-  computeViewportBounds,
-  DEFAULT_MAP_LAYERS,
   isValidCoordinate,
   type GeoCoordinate,
   type GeoSnapshotPayload,
@@ -70,6 +68,11 @@ export function AdminAreasView() {
   const [selectedEntity, setSelectedEntity] =
     useState<SelectedMapEntity>(null);
   const [zoom, setZoom] = useState(1);
+  const [resetTarget, setResetTarget] = useState<{
+    lat: number;
+    lng: number;
+    zoom: number;
+  } | null>(null);
 
   const [adminDivisions, setAdminDivisions] = useState<
     Array<{ id: string; name: string; district: string }>
@@ -317,43 +320,10 @@ export function AdminAreasView() {
     () => (isDemo ? [] : (effectiveSnapshot?.villages ?? [])),
     [isDemo, effectiveSnapshot?.villages],
   );
-  const activeClusters = useMemo(
-    () => (isDemo ? [] : (effectiveSnapshot?.clusters ?? [])),
-    [isDemo, effectiveSnapshot?.clusters],
-  );
   const activeGeofences = useMemo(
     () => (isDemo ? [] : (effectiveSnapshot?.geofences ?? [])),
     [isDemo, effectiveSnapshot?.geofences],
   );
-
-  const bounds = useMemo(() => {
-    const coords: GeoCoordinate[] = [];
-    for (const inc of mapIncidents) {
-      if (inc.hasValidCoords && inc.latitude !== null && inc.longitude !== null) {
-        coords.push({ latitude: inc.latitude, longitude: inc.longitude });
-      }
-    }
-    for (const resp of mapResponders) {
-      if (
-        resp.hasValidCoords &&
-        resp.latitude !== null &&
-        resp.longitude !== null
-      ) {
-        coords.push({ latitude: resp.latitude, longitude: resp.longitude });
-      }
-    }
-    for (const v of activeVillages) {
-      if (isValidCoordinate(v.center?.latitude, v.center?.longitude)) {
-        coords.push(v.center);
-      }
-    }
-    for (const f of activeGeofences) {
-      if (f.center && isValidCoordinate(f.center.latitude, f.center.longitude)) {
-        coords.push(f.center);
-      }
-    }
-    return computeViewportBounds(coords);
-  }, [mapIncidents, mapResponders, activeVillages, activeGeofences]);
 
   const focusCoord = useMemo<GeoCoordinate | null>(() => {
     if (selectedArea?.center) return selectedArea.center;
@@ -375,7 +345,6 @@ export function AdminAreasView() {
     mapIncidents.filter((i) => i.hasValidCoords).length +
     mapResponders.filter((r) => r.hasValidCoords).length +
     activeVillages.length +
-    activeClusters.length +
     activeGeofences.length;
 
   const hasActiveFilters =
@@ -491,47 +460,126 @@ export function AdminAreasView() {
       {/* Main Split: Spatial Coverage Canvas + Selected Area Details */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
         <div className="min-w-0">
-          <LiveMapCanvas
-            bounds={bounds}
-            layers={DEFAULT_MAP_LAYERS}
-            incidents={mapIncidents}
-            responders={mapResponders}
-            villages={activeVillages}
-            clusters={activeClusters}
-            geofences={activeGeofences}
-            obstructions={[]}
-            selectedEntity={selectedEntity}
-            onSelectEntity={(entity) => {
-              setSelectedEntity(entity);
-              if (entity) {
-                setZoom((prev) => (prev < 1.25 ? 1.25 : prev));
-              }
-            }}
-            zoom={zoom}
-            focusCoord={focusCoord}
-            onZoomIn={() =>
-              setZoom((prev) => Math.min(1.85, Number((prev + 0.25).toFixed(2))))
-            }
-            onZoomOut={() =>
-              setZoom((prev) => Math.max(1, Number((prev - 0.25).toFixed(2))))
-            }
-            onResetView={() => {
-              setZoom(1);
-              setSelectedEntity(null);
-            }}
-            onFocusSelected={() => {
-              if (focusCoord) {
-                setZoom((prev) => (prev < 1.45 ? 1.45 : prev));
-              }
-            }}
-            loadingSnapshot={loading}
-            snapshotError={effectiveError}
-            onRetrySnapshot={triggerReload}
-            isDemoData={isDemo}
-            hasActiveFilters={false}
-            onResetFilters={() => setFilters(DEFAULT_AREA_FILTERS)}
-            totalPlottedCount={totalPlottedCount}
-          />
+          <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span className="text-[14px] font-semibold text-foreground">
+                  Odisha Spatial Coverage Map
+                </span>
+                <span className="font-mono text-[11px] text-text-muted">
+                  ({totalPlottedCount} plotted)
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {effectiveError && (
+                  <button
+                    type="button"
+                    onClick={triggerReload}
+                    className="gs-btn-secondary inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12px] font-medium text-warning"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Retry</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setSelectedEntity(null);
+                    setSelectedAreaId(null);
+                    setResetTarget({ lat: 20.65, lng: 85.15, zoom: 8 });
+                  }}
+                  className="gs-btn-secondary inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12px] font-medium"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset View</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="relative">
+              <OdishaLeafletMap
+                heightClass="h-[460px]"
+                center={[20.65, 85.15]}
+                zoom={8}
+                incidents={mapIncidents
+                  .filter(
+                    (inc) =>
+                      inc.hasValidCoords &&
+                      inc.latitude !== null &&
+                      inc.longitude !== null,
+                  )
+                  .map((inc) => ({
+                    id: inc.id,
+                    lat: inc.latitude!,
+                    lng: inc.longitude!,
+                    label: inc.generalLocation || inc.title,
+                    riskLevel:
+                      inc.priority === "UNASSESSED" ? "LOW" : inc.priority,
+                    selected:
+                      selectedEntity?.kind === "incident" &&
+                      selectedEntity.id === inc.id,
+                    onClick: () => {
+                      setSelectedEntity({ kind: "incident", id: inc.id });
+                      setZoom((prev) => (prev < 1.25 ? 1.25 : prev));
+                    },
+                  }))}
+                responders={mapResponders
+                  .filter(
+                    (resp) =>
+                      resp.hasValidCoords &&
+                      resp.latitude !== null &&
+                      resp.longitude !== null,
+                  )
+                  .map((resp) => ({
+                    id: resp.id,
+                    lat: resp.latitude!,
+                    lng: resp.longitude!,
+                    label: resp.name,
+                    isLive: resp.telemetrySource === "socket",
+                    selected:
+                      selectedEntity?.kind === "responder" &&
+                      selectedEntity.id === resp.id,
+                    onClick: () => {
+                      setSelectedEntity({ kind: "responder", id: resp.id });
+                      setZoom((prev) => (prev < 1.25 ? 1.25 : prev));
+                    },
+                  }))}
+                geofences={activeGeofences
+                  .filter((f) =>
+                    isValidCoordinate(f.center?.latitude, f.center?.longitude),
+                  )
+                  .map((f) => ({
+                    id: f.id,
+                    lat: f.center!.latitude,
+                    lng: f.center!.longitude,
+                    name: f.name,
+                    radiusMeters: f.radiusMeters,
+                  }))}
+                focusTarget={
+                  focusCoord
+                    ? {
+                        lat: focusCoord.latitude,
+                        lng: focusCoord.longitude,
+                        zoom: zoom > 1 ? 11 : 9,
+                      }
+                    : resetTarget
+                }
+              />
+
+              <div className="gs-floating pointer-events-none absolute left-14 top-3 z-[400] hidden sm:flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium text-text-secondary">
+                <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>WGS84 Odisha Governance (OpenStreetMap)</span>
+              </div>
+
+              {loading && (
+                <div className="gs-floating pointer-events-none absolute bottom-3 right-3 z-[400] rounded-md px-2.5 py-1 text-[11px] text-text-secondary">
+                  Refreshing spatial snapshot...
+                </div>
+              )}
+            </div>
+          </SurfaceCard>
         </div>
 
         {/* Selected Area Inspector + Read-Only Governance Note */}
