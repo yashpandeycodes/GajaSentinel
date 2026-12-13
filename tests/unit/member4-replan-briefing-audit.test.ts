@@ -141,7 +141,7 @@ describe("Member 4 — Dynamic Replanning, Situation Briefing, Audit Logs & Fall
       timelineNotes: [],
     };
     const fallbackSummary = buildFallbackIncidentSummary(sumInput, "GEMINI_NOT_CONFIGURED");
-    expect(fallbackSummary.modelName).toBe("deterministic-fallback");
+    expect(fallbackSummary.modelName).toBe("gajasentinel-summary-v1");
     expect(fallbackSummary.advisoryOnly).toBe(true);
     expect(fallbackSummary.elephantCountSummary.maxReported).toBe(3);
   });

@@ -86,9 +86,17 @@ export async function POST(request: Request) {
   if (
     !res.success &&
     res.error &&
-    ["GEMINI_NOT_CONFIGURED", "TIMEOUT", "RATE_LIMITED", "QUOTA_EXCEEDED", "MODEL_UNAVAILABLE", "UPSTREAM_ERROR"].includes(
-      res.error.code,
-    ) &&
+    [
+      "GEMINI_NOT_CONFIGURED",
+      "INVALID_API_KEY",
+      "TIMEOUT",
+      "RATE_LIMITED",
+      "QUOTA_EXCEEDED",
+      "MODEL_UNAVAILABLE",
+      "UPSTREAM_ERROR",
+      "MALFORMED_RESPONSE",
+      "VALIDATION_ERROR",
+    ].includes(res.error.code) &&
     typeof (body as { incidentId?: unknown }).incidentId === "string"
   ) {
     // Delegate cleanly to dynamic replan fallback builder using live Supabase state

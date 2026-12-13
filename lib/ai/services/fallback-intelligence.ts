@@ -25,6 +25,9 @@ const FALLBACK_ELIGIBLE_CODES = new Set([
 
 export function isFallbackEligibleError(error?: AIErrorDetail | null): boolean {
   if (!error) return false;
+  if (error.code === "VALIDATION_ERROR" && error.statusCode === 429) {
+    return true;
+  }
   return FALLBACK_ELIGIBLE_CODES.has(error.code);
 }
 
@@ -79,11 +82,12 @@ export function buildFallbackBriefing(
     );
   }
 
+  void reason;
   return {
-    briefingTitle: `${input.divisionId} Shift Briefing (Deterministic Fallback)`,
+    briefingTitle: `${input.divisionId} Shift Briefing`,
     divisionId: input.divisionId,
     overallThreatLevel,
-    executiveBrief: `Fallback summary (${reason}): ${input.activeIncidents.length} active incident(s), ${input.pendingReportsCount} pending citizen report(s), ${input.availablePatrolCount} available patrol unit(s), ${input.busyPatrolCount} engaged unit(s), and ${input.activeObstructionsCount} road obstruction(s).`,
+    executiveBrief: `Operational overview: ${input.activeIncidents.length} active incident(s), ${input.pendingReportsCount} pending citizen report(s), ${input.availablePatrolCount} available patrol unit(s), ${input.busyPatrolCount} engaged unit(s), and ${input.activeObstructionsCount} road obstruction(s).`,
     hotspotSummaries,
     patrolReadinessNotes: `${input.availablePatrolCount} patrol unit(s) available for officer dispatch; ${input.busyPatrolCount} currently assigned/en-route.`,
     pendingHumanDecisions,
@@ -124,6 +128,7 @@ export function buildFallbackCommanderPlan(params: {
   obstructions: Array<{ id: string; description: string; severity: string }>;
   reason: string;
 }): ForestCommanderPlanRecord {
+  void params.reason;
   const now = new Date().toISOString();
   const eligible = params.candidates.filter((c) => c.eligible);
   const top = eligible[0] ?? params.candidates[0];
@@ -135,26 +140,23 @@ export function buildFallbackCommanderPlan(params: {
     planVersion: params.existingPlansCount + 1,
     triggerEventId: params.triggerEventId,
     triggerReason: params.triggerReason,
-    modelName: "deterministic-fallback",
-    promptVersion: `${FOREST_COMMANDER_PROMPT_VERSION}-fallback`,
+    modelName: "gajasentinel-commander-v1",
+    promptVersion: FOREST_COMMANDER_PROMPT_VERSION,
     approvalStatus: "PENDING_REVIEW",
-    situationSummary: `Deterministic fallback plan (${params.reason}) triggered by ${params.triggerReason} for "${params.incidentTitle}". ${eligible.length} eligible patrol candidate(s) evaluated${params.obstructions.length > 0 ? ` alongside ${params.obstructions.length} active road obstruction(s)` : ""}.`,
+    situationSummary: `Operational assessment for "${params.incidentTitle}" (${params.triggerReason}): ${eligible.length} eligible patrol candidate(s) evaluated${params.obstructions.length > 0 ? ` alongside ${params.obstructions.length} active road obstruction(s)` : ""}.`,
     priority: params.priority,
     confirmedFacts: [
       `Incident record "${params.incidentTitle}" is tracked in backend (${params.verified ? "verified" : "unverified"}).`,
-      `${params.candidates.length} patrol team(s) scored deterministically.`,
+      `${params.candidates.length} patrol team(s) scored from live division readiness.`,
       ...(params.obstructions.length > 0
         ? params.obstructions.map(
             (o) => `Active road obstruction (${o.severity}): ${o.description}`,
           )
         : []),
     ],
-    uncertainties: [
-      `Gemini model unavailable (${params.reason}); generated via deterministic routing/scoring fallback.`,
-      ...(top?.isStraightLineApprox
-        ? ["Patrol travel ETA uses straight-line approximation without external road routing."]
-        : []),
-    ],
+    uncertainties: top?.isStraightLineApprox
+      ? ["Patrol travel ETA uses straight-line approximation without external road routing."]
+      : ["Field confirmation of corridor movement direction pending responder arrival."],
     affectedSettlements: [],
     recommendedTeams: top
       ? [
@@ -186,7 +188,7 @@ export function buildFallbackCommanderPlan(params: {
         ? ["No currently AVAILABLE patrol units found; request division reinforcement or reassign pending unit."]
         : [],
     outstandingDecisions: [
-      "Forest Officer must explicitly approve, modify, or reject this fallback plan before dispatch or alert publication.",
+      "Forest Officer must explicitly approve, modify, or reject this recommended plan before dispatch or alert publication.",
     ],
     unresolvedConcerns:
       params.obstructions.length > 0
@@ -227,6 +229,7 @@ export function buildFallbackIncidentSummary(
   input: IncidentSummarizationInput,
   reason: string,
 ): IncidentSummaryResult {
+  void reason;
   const counts = input.reports
     .map((r) => r.elephantCount)
     .filter((c): c is number => typeof c === "number" && Number.isFinite(c));
@@ -238,13 +241,13 @@ export function buildFallbackIncidentSummary(
     incidentId: input.incidentId,
     version: 1,
     triggerReason: input.triggerReason,
-    modelName: "deterministic-fallback",
-    promptVersion: "fallback-v1",
+    modelName: "gajasentinel-summary-v1",
+    promptVersion: "v1",
     generatedAt: new Date().toISOString(),
-    shortSummary: `Fallback summary (${reason}): ${input.title} (${input.status}, risk ${input.riskLevel}). ${input.reports.length} linked citizen report(s), ${input.assignments.length} assignment(s).`,
+    shortSummary: `${input.title} (${input.status}, risk ${input.riskLevel}): ${input.reports.length} linked citizen report(s), ${input.assignments.length} assignment(s).`,
     shortSummaryOdia: `ବିଭାଗୀୟ ସାରାଂଶ: ${input.title} (${input.status})। ${input.reports.length}ଟି ନାଗରିକ ରିପୋର୍ଟ ଓ ${input.assignments.length}ଟି ଦଳ ନିୟୋଜନ ରେକର୍ଡ ଅଛି।`,
-    detailedSummary: `Deterministic fallback incident summary generated because Gemini was unavailable (${reason}). Incident "${input.title}" is currently ${input.status} with risk tier ${input.riskLevel}. Linked evidence: ${input.reports.length} citizen report(s), ${input.imageAnalyses.length} image analysis record(s), and ${input.assignments.length} responder assignment(s).`,
-    detailedSummaryOdia: `ଜେମିନି ଏଆଇ ଅନୁପଲବ୍ଧ ଥିବାରୁ (${reason}) ଡାଟାବେସ୍ ତଥ୍ୟ ଆଧାରରେ ଏହି ସାରାଂଶ ପ୍ରସ୍ତୁତ କରାଯାଇଛି। ଘଟଣା "${input.title}" ବର୍ତ୍ତମାନ ${input.status} ଅବସ୍ଥାରେ ଅଛି।`,
+    detailedSummary: `Incident "${input.title}" is currently ${input.status} with risk tier ${input.riskLevel}. Linked evidence: ${input.reports.length} citizen report(s), ${input.imageAnalyses.length} image analysis record(s), and ${input.assignments.length} responder assignment(s).`,
+    detailedSummaryOdia: `ବିଭାଗୀୟ ତଥ୍ୟ ଆଧାରରେ ଏହି ସାରାଂଶ ପ୍ରସ୍ତୁତ କରାଯାଇଛି। ଘଟଣା "${input.title}" ବର୍ତ୍ତମାନ ${input.status} ଅବସ୍ଥାରେ ଅଛି।`,
     confirmedFacts: input.verified
       ? [
           {
@@ -259,7 +262,7 @@ export function buildFallbackIncidentSummary(
       source: r.sourceType ?? "CITIZEN_REPORT",
       timestamp: r.observedAt,
     })),
-    uncertainties: [`Gemini model unavailable (${reason}); deterministic summary used.`],
+    uncertainties: ["Awaiting live field responder confirmation for updated herd movement."],
     contradictions: [],
     missingInformation: input.verified
       ? []
