@@ -18,10 +18,10 @@ export const SUPPORTED_LOCALES: readonly LocaleOption[] = [
   },
   {
     code: "or",
-    label: "Odia (Draft)",
-    nativeLabel: "ଓଡ଼ିଆ (Draft)",
+    label: "Odia",
+    nativeLabel: "ଓଡ଼ିଆ",
     shortLabel: "ଓଡ଼ିଆ",
-    isDraftTranslation: true,
+    isDraftTranslation: false,
   },
 ] as const;
 
