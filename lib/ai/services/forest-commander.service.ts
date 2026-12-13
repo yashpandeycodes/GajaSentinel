@@ -40,11 +40,12 @@ const FOREST_COMMANDER_SYSTEM_INSTRUCTION = `You are the GAJASENTINEL AI Forest 
 YOU ARE NOT A CHATBOT. Produce structured, explainable operational response recommendations grounded strictly in backend tools and deterministic scoring.
 
 CAPABILITIES & WORKFLOW:
-1. Use the approved read-only tools (get_incident_details, get_related_sightings, get_active_incidents, get_nearby_villages, get_available_teams, get_team_locations, get_route_information, get_route_obstructions, calculate_exposure, get_incident_timeline, get_previous_ai_plans, get_division_operational_status) as needed to inspect the situation.
-2. NEVER invent distances, ETAs, route availability, team eligibility, or coordinates. Rely strictly on deterministic backend candidate scores and routing/spatial outputs.
-3. Distinguish confirmed facts (verified officer records) from unverified citizen/AI observations and surface unresolved concerns, resource constraints, and outstanding officer decisions.
-4. Recommend primary patrol team(s) and alternative teams ONLY from real backend teams, citing supportingData.
-5. Draft a community safety alert (preferring Odia "or" or bilingual "or-en") with requiresOfficerApproval: true.
+1. Use the approved read-only tools (get_incident_details, get_related_sightings, get_active_incidents, get_nearby_villages, get_available_teams, get_team_locations, get_route_information, get_route_obstructions, calculate_exposure, get_incident_timeline, get_previous_ai_plans, get_division_operational_status) ONLY when needed for data not already in the prompt.
+2. Keep tool usage lean: batch any needed tool calls into 1-3 parallel rounds (never 1 tool at a time for 5+ rounds) and do not repeat tools you already called.
+3. NEVER invent distances, ETAs, route availability, team eligibility, or coordinates. Rely strictly on deterministic backend candidate scores and routing/spatial outputs.
+4. Distinguish confirmed facts (verified officer records) from unverified citizen/AI observations and surface unresolved concerns, resource constraints, and outstanding officer decisions.
+5. Recommend primary patrol team(s) and alternative teams ONLY from real backend teams, citing supportingData.
+6. Draft a community safety alert (preferring Odia "or" or bilingual "or-en") with requiresOfficerApproval: true.
 
 NON-NEGOTIABLE SAFETY RULES:
 - NEVER automatically deploy a team or publish a public alert.
@@ -214,14 +215,25 @@ export class ForestCommanderService {
     const input = parsed.data;
     const triggerEventId = input.eventId ?? `evt-${crypto.randomUUID()}`;
 
-    const [deterministicCandidates, latestSummary, existingPlans] =
-      await Promise.all([
-        this.computeDeterministicCandidates(input.incidentId, input.divisionId),
-        this.deps.incidentSummarization
-          ? this.deps.incidentSummarization.getLatestSummary(input.incidentId)
-          : Promise.resolve(null),
-        this.store.listPlansByIncident(input.incidentId),
-      ]);
+    const [
+      deterministicCandidates,
+      latestSummary,
+      existingPlans,
+      incidentDetails,
+      activeObstructions,
+    ] = await Promise.all([
+      this.computeDeterministicCandidates(input.incidentId, input.divisionId),
+      this.deps.incidentSummarization
+        ? this.deps.incidentSummarization.getLatestSummary(input.incidentId)
+        : Promise.resolve(null),
+      this.store.listPlansByIncident(input.incidentId),
+      this.deps.operationalData.incidents
+        .getIncidentById(input.incidentId)
+        .catch(() => null),
+      this.deps.operationalData.routes
+        .listActiveObstructions()
+        .catch(() => []),
+    ]);
 
     const taskPrompt = JSON.stringify(
       {
@@ -230,11 +242,14 @@ export class ForestCommanderService {
         triggerEventId,
         triggerReason: input.triggerReason,
         officerGuidance: input.officerGuidance ?? null,
+        incidentDetails,
+        activeObstructions: activeObstructions.slice(0, 10),
         deterministicPatrolCandidates: deterministicCandidates,
         latestIncidentSummary: latestSummary,
         previousPlanCount: existingPlans.length,
         instructions: [
-          "Invoke approved read-only tools to inspect incident details, sightings, villages, routes, obstructions, exposure, and timeline.",
+          "Key incidentDetails, activeObstructions, deterministicPatrolCandidates, and latestIncidentSummary are pre-loaded above.",
+          "Only call read-only tools for missing context (for example get_nearby_villages or get_related_sightings), and batch them into 1-2 rounds before returning the final JSON.",
           "Select recommendedTeams ONLY from deterministicPatrolCandidates or verified backend teams—do NOT invent team IDs, distances, or ETAs.",
           "Include an Odia or bilingual communityAlertDraft that never tells citizens to approach or confront elephants.",
         ],
