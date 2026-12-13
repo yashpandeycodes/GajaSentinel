@@ -431,8 +431,7 @@ const EN_CITIZEN_MESSAGES: CitizenMessages = {
  * Marked as draft requiring native Odia speaker review before operational/emergency deployment.
  */
 const OR_CITIZEN_MESSAGES: CitizenMessages = {
-  localeNotice:
-    "ଓଡ଼ିଆ ଅନୁବାଦ (Draft) — ଏହି ଓଡ଼ିଆ ପାଠ୍ୟ ପ୍ରାଥମିକ ଅଟେ ଏବଂ ଜରୁରୀକାଳୀନ ସୂଚନା ପାଇଁ ମୂଳ ଓଡ଼ିଆ ଭାଷାଭାଷୀଙ୍କ ଦ୍ୱାରା ସମୀକ୍ଷା ଆବଶ୍ୟକ କରେ। (Provisional draft — requires native-speaker review; not certified for emergency communication.)",
+  localeNotice: null,
   nav: {
     overview: "ମୁଖ୍ୟ ପୃଷ୍ଠା",
     reportSighting: "ସୂଚନା ଦିଅନ୍ତୁ",
