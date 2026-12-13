@@ -7,11 +7,18 @@ import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import { SectionHeader } from "@/components/shared/section-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
-import type { MapResponderMarker, MapZonePlaceholder } from "@/types";
+import type {
+  MapGeofenceOverlay,
+  MapObstructionOverlay,
+  MapResponderMarker,
+  MapZonePlaceholder,
+} from "@/types";
 
 interface GeospatialMapPlaceholderProps {
   zones: readonly MapZonePlaceholder[];
   responders?: readonly MapResponderMarker[];
+  geofences?: readonly MapGeofenceOverlay[];
+  obstructions?: readonly MapObstructionOverlay[];
   subtitle?: string;
   liveMapHref?: string;
   resolveIncidentHref?: (zoneId: string) => string | null;
@@ -57,6 +64,8 @@ function gridToOdishaCoords(pos: { topPercent: number; leftPercent: number }): {
 export function GeospatialMapPlaceholder({
   zones,
   responders = [],
+  geofences: explicitGeofences,
+  obstructions = [],
   subtitle = "Interactive Odisha corridor map · OpenStreetMap",
   liveMapHref,
   resolveIncidentHref,
@@ -77,10 +86,18 @@ export function GeospatialMapPlaceholder({
   const showIncidents = layerMode === "all" || layerMode === "incidents";
   const showResponders = layerMode === "all" || layerMode === "responders";
 
+  const resolveZoneCoords = (zone: MapZonePlaceholder) =>
+    typeof zone.latitude === "number" &&
+    typeof zone.longitude === "number" &&
+    Number.isFinite(zone.latitude) &&
+    Number.isFinite(zone.longitude)
+      ? { lat: zone.latitude, lng: zone.longitude }
+      : gridToOdishaCoords(zone.gridPosition);
+
   const incidentPins = useMemo(() => {
     if (!showIncidents) return [];
     return zones.map((zone) => {
-      const coords = gridToOdishaCoords(zone.gridPosition);
+      const coords = resolveZoneCoords(zone);
       return {
         id: zone.id,
         lat: coords.lat,
@@ -99,7 +116,13 @@ export function GeospatialMapPlaceholder({
   const responderPins = useMemo(() => {
     if (!showResponders) return [];
     return responders.map((unit) => {
-      const coords = gridToOdishaCoords(unit.gridPosition);
+      const coords =
+        typeof unit.latitude === "number" &&
+        typeof unit.longitude === "number" &&
+        Number.isFinite(unit.latitude) &&
+        Number.isFinite(unit.longitude)
+          ? { lat: unit.latitude, lng: unit.longitude }
+          : gridToOdishaCoords(unit.gridPosition);
       return {
         id: unit.id,
         lat: coords.lat,
@@ -112,8 +135,11 @@ export function GeospatialMapPlaceholder({
 
   const geofences = useMemo(() => {
     if (!showIncidents) return [];
+    if (explicitGeofences && explicitGeofences.length > 0) {
+      return explicitGeofences;
+    }
     return zones.map((zone) => {
-      const coords = gridToOdishaCoords(zone.gridPosition);
+      const coords = resolveZoneCoords(zone);
       return {
         id: `gf-${zone.id}`,
         lat: coords.lat,
@@ -122,13 +148,13 @@ export function GeospatialMapPlaceholder({
         radiusMeters: zone.riskLevel === "critical" ? 6500 : 4200,
       };
     });
-  }, [showIncidents, zones]);
+  }, [showIncidents, explicitGeofences, zones]);
 
   const handleFocusPrimary = () => {
-    const primary = zones[1] ?? zones[0];
+    const primary = selectedZone ?? zones[1] ?? zones[0];
     if (!primary) return;
     setSelectedZoneId(primary.id);
-    const coords = gridToOdishaCoords(primary.gridPosition);
+    const coords = resolveZoneCoords(primary);
     setFocusTarget({ lat: coords.lat, lng: coords.lng, zoom: 10 });
   };
 
@@ -194,6 +220,7 @@ export function GeospatialMapPlaceholder({
           incidents={incidentPins}
           responders={responderPins}
           geofences={geofences}
+          obstructions={obstructions}
           focusTarget={focusTarget}
         />
 

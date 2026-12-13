@@ -63,6 +63,7 @@ export const API_ENDPOINTS = {
   },
   geo: {
     snapshot: "/api/v1/geo/snapshot",
+    reverse: "/api/v1/geo/reverse",
   },
   admin: {
     users: "/api/v1/admin/users",

@@ -45,6 +45,8 @@ interface OdishaLeafletMapProps {
   responders?: readonly LeafletResponderPin[];
   geofences?: readonly LeafletGeofenceZone[];
   obstructions?: readonly LeafletObstructionPin[];
+  pinMarker?: { lat: number; lng: number; label?: string } | null;
+  onMapClick?: (coords: { lat: number; lng: number }) => void;
   center?: [number, number];
   zoom?: number;
   focusTarget?: { lat: number; lng: number; zoom?: number } | null;
@@ -80,6 +82,8 @@ export function OdishaLeafletMap({
   responders = [],
   geofences = [],
   obstructions = [],
+  pinMarker = null,
+  onMapClick,
   center = [20.65, 85.15],
   zoom = 8,
   focusTarget = null,
@@ -89,6 +93,10 @@ export function OdishaLeafletMap({
   const mapRef = useRef<Leaflet.Map | null>(null);
   const layerGroupRef = useRef<Leaflet.LayerGroup | null>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
+  const mapClickRef = useRef(onMapClick);
+  useEffect(() => {
+    mapClickRef.current = onMapClick;
+  }, [onMapClick]);
 
   // Initialize Leaflet map once on mount
   useEffect(() => {
@@ -113,6 +121,12 @@ export function OdishaLeafletMap({
       }).addTo(map);
 
       const group = L.layerGroup().addTo(map);
+      map.on("click", (evt: Leaflet.LeafletMouseEvent) => {
+        mapClickRef.current?.({
+          lat: Number(evt.latlng.lat.toFixed(6)),
+          lng: Number(evt.latlng.lng.toFixed(6)),
+        });
+      });
       mapRef.current = map;
       layerGroupRef.current = group;
     }
@@ -203,6 +217,16 @@ export function OdishaLeafletMap({
           .bindTooltip(escapeHtml(ob.description), { direction: "top" })
           .addTo(group);
       }
+
+      if (pinMarker) {
+        const icon = L.divIcon({
+          className: "gs-leaflet-div-icon",
+          html: `<div style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:9999px;background:#245C43;border:2px solid #ffffff;color:#ffffff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.35);transform:translate(-50%,-100%);"><span style="width:7px;height:7px;border-radius:9999px;background:#4ADE80;display:inline-block;"></span><span>${escapeHtml(pinMarker.label ?? "Sighting Pin")}</span></div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+        L.marker([pinMarker.lat, pinMarker.lng], { icon }).addTo(group);
+      }
     }
 
     void syncLayers();
@@ -210,7 +234,7 @@ export function OdishaLeafletMap({
     return () => {
       active = false;
     };
-  }, [incidents, responders, geofences, obstructions]);
+  }, [incidents, responders, geofences, obstructions, pinMarker]);
 
   // Smoothly pan/zoom when focusTarget updates
   useEffect(() => {

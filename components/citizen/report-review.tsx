@@ -190,12 +190,21 @@ export function ReportReview({
               {draft.location.districtOrBlock
                 ? ` · ${draft.location.districtOrBlock}`
                 : ""}
+              {draft.location.forestDivision
+                ? ` · ${draft.location.forestDivision}`
+                : ""}
             </p>
             {draft.location.gps ? (
               <p className="font-mono text-[12px] text-text-secondary gs-tabular">
                 {messages.reportForm.review.gpsAttached}:{" "}
                 {draft.location.gps.latitude.toFixed(5)}°,{" "}
                 {draft.location.gps.longitude.toFixed(5)}°
+                {draft.location.gps.accuracyMeters !== undefined
+                  ? ` (±${draft.location.gps.accuracyMeters} m)`
+                  : ""}
+                {draft.location.gps.source === "MANUAL_PIN"
+                  ? " · Manual pin"
+                  : ""}
                 {draft.location.observationDiffersFromCurrentGps
                   ? " (Sighting differs from current device GPS)"
                   : ""}

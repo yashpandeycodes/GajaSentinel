@@ -30,6 +30,8 @@ export type {
   ConnectionStatus,
   MapZonePlaceholder,
   MapResponderMarker,
+  MapGeofenceOverlay,
+  MapObstructionOverlay,
   IntelligenceAdvisory,
 } from "./telemetry";
 export type {

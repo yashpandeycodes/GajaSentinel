@@ -37,12 +37,15 @@ export interface CapturedGpsCoordinates {
   longitude: number;
   accuracyMeters?: number;
   capturedAtIso: string;
-  source: "BROWSER_GEOLOCATION";
+  source: "BROWSER_GEOLOCATION" | "MANUAL_PIN";
 }
 
 export interface SightingLocation {
   localityName: string;
   districtOrBlock?: string;
+  forestDivision?: string;
+  matchedGeofence?: string;
+  reverseLookupSource?: string;
   gps?: CapturedGpsCoordinates;
   observationDiffersFromCurrentGps: boolean;
 }

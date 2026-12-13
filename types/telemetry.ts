@@ -5,6 +5,8 @@ export interface MapZonePlaceholder {
   code: string;
   name: string;
   riskLevel: "critical" | "elevated" | "monitored";
+  latitude?: number;
+  longitude?: number;
   gridPosition: {
     topPercent: number;
     leftPercent: number;
@@ -19,10 +21,28 @@ export interface MapResponderMarker {
   callsign: string;
   sector: string;
   status: "available" | "en-route";
+  latitude?: number;
+  longitude?: number;
   gridPosition: {
     topPercent: number;
     leftPercent: number;
   };
+}
+
+export interface MapGeofenceOverlay {
+  id: string;
+  lat: number;
+  lng: number;
+  name: string;
+  radiusMeters?: number;
+}
+
+export interface MapObstructionOverlay {
+  id: string;
+  lat: number;
+  lng: number;
+  severity: string;
+  description: string;
 }
 
 export interface IntelligenceAdvisory {
