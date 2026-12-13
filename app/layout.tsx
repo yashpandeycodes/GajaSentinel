@@ -24,6 +24,9 @@ const jetbrainsMono = JetBrains_Mono({
 const FULL_PROJECT_TITLE = `${SITE_CONFIG.officialName} · ${SITE_CONFIG.tagline}`;
 const PROJECT_DESCRIPTION =
   "AI-powered Human-Elephant Conflict Intelligence and Dynamic Forest Response Coordination Platform.";
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ?? "https://gajasentinel.vercel.app";
+const OG_IMAGE_PATH = "/images/odisha-corridor-hero.jpg";
 
 export const viewport: Viewport = {
   themeColor: [
@@ -33,12 +36,16 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   applicationName: SITE_CONFIG.name,
   title: {
     default: FULL_PROJECT_TITLE,
     template: `%s · ${SITE_CONFIG.officialName}`,
   },
   description: PROJECT_DESCRIPTION,
+  alternates: {
+    canonical: "./",
+  },
   keywords: [
     "GajaSentinel",
     "Human-Elephant Conflict",
@@ -54,11 +61,20 @@ export const metadata: Metadata = {
     siteName: SITE_CONFIG.officialName,
     title: FULL_PROJECT_TITLE,
     description: PROJECT_DESCRIPTION,
+    images: [
+      {
+        url: OG_IMAGE_PATH,
+        width: 1200,
+        height: 630,
+        alt: "GajaSentinel — Odisha Human-Elephant Conflict Intelligence",
+      },
+    ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: FULL_PROJECT_TITLE,
     description: PROJECT_DESCRIPTION,
+    images: [OG_IMAGE_PATH],
   },
 };
 
