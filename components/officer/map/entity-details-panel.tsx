@@ -3,6 +3,8 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
+  BellPlus,
+  CheckCircle2,
   Construction,
   Home,
   Layers,
@@ -10,6 +12,8 @@ import {
   MapPin,
   Radio,
   ShieldAlert,
+  ShieldCheck,
+  UserPlus,
   X,
 } from "lucide-react";
 import {
@@ -26,6 +30,7 @@ import type {
   MapResponderViewModel,
   SelectedMapEntity,
   SnapshotCluster,
+  SnapshotGeofence,
   SnapshotVillage,
 } from "@/lib/geo/live-map-utils";
 
@@ -35,10 +40,15 @@ interface EntityDetailsPanelProps {
   responders: readonly MapResponderViewModel[];
   villages: readonly SnapshotVillage[];
   clusters: readonly SnapshotCluster[];
+  geofences?: readonly SnapshotGeofence[];
   obstructions: readonly LiveRouteObstruction[];
   onSelectEntity: (entity: SelectedMapEntity) => void;
   onFocusOnMap: () => void;
   onClose: () => void;
+  onQuickVerify?: (incidentId: string) => Promise<void> | void;
+  onOpenAssign?: (incidentId: string) => void;
+  onPrefillAlert?: (incident: MapIncidentViewModel) => void;
+  verifyingIncidentId?: string | null;
 }
 
 export function EntityDetailsPanel({
@@ -47,10 +57,15 @@ export function EntityDetailsPanel({
   responders,
   villages,
   clusters,
+  geofences = [],
   obstructions,
   onSelectEntity,
   onFocusOnMap,
   onClose,
+  onQuickVerify,
+  onOpenAssign,
+  onPrefillAlert,
+  verifyingIncidentId = null,
 }: EntityDetailsPanelProps) {
   if (!selectedEntity) {
     return (
@@ -172,10 +187,45 @@ export function EntityDetailsPanel({
         )}
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
+          {onQuickVerify &&
+            incident.hasOperationsMatch &&
+            incident.verificationStatus !== "VERIFIED" && (
+              <button
+                type="button"
+                disabled={verifyingIncidentId === incident.id}
+                onClick={() => void onQuickVerify(incident.id)}
+                className="gs-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {verifyingIncidentId === incident.id
+                  ? "Verifying..."
+                  : "Quick Verify"}
+              </button>
+            )}
+          {onOpenAssign && incident.hasOperationsMatch && (
+            <button
+              type="button"
+              onClick={() => onOpenAssign(incident.id)}
+              className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+            >
+              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              {incident.assignedResponderId ? "Reassign Patrol" : "Assign Patrol"}
+            </button>
+          )}
+          {onPrefillAlert && (
+            <button
+              type="button"
+              onClick={() => onPrefillAlert(incident)}
+              className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+            >
+              <BellPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              Draft Alert
+            </button>
+          )}
           {incident.hasOperationsMatch ? (
             <Link
               href={`/officer/incidents/${incident.id}`}
-              className="gs-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+              className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
             >
               Open Incident Detail
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -183,7 +233,7 @@ export function EntityDetailsPanel({
           ) : (
             <Link
               href="/officer/incidents"
-              className="gs-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+              className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
             >
               View Incident Queue
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -443,6 +493,95 @@ export function EntityDetailsPanel({
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onFocusOnMap}
+            className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+          >
+            <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+            Focus on map
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="gs-btn-secondary inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+          >
+            Close details
+          </button>
+        </div>
+      </SurfaceCard>
+    );
+  }
+
+  if (selectedEntity.kind === "geofence") {
+    const geofence = geofences.find((g) => g.id === selectedEntity.id);
+    if (!geofence) return null;
+
+    const tier = geofence.dynamicZoneLevel ?? "OBSERVATION";
+    const tierTone =
+      tier === "CRITICAL"
+        ? "critical"
+        : tier === "ALERT"
+          ? "warning"
+          : "olive";
+
+    return (
+      <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+              <StatusBadge tone={tierTone}>
+                {geofence.dynamicZoneLevel
+                  ? `Dynamic Zone · ${tier}`
+                  : `Geofence · ${geofence.zoneType}`}
+              </StatusBadge>
+              <StatusBadge tone="neutral">
+                {geofence.fenceKind === "polygon" ? "Polygon" : "Circle"}
+              </StatusBadge>
+            </div>
+            <h3 className="text-[15px] font-semibold text-foreground">
+              {geofence.name}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close entity details"
+            className="rounded-lg p-1.5 text-text-muted hover:bg-surface-secondary hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 text-[12px] sm:grid-cols-3">
+          <div className="gs-surface-soft rounded-xl px-3 py-2">
+            <p className="text-[11px] text-text-muted">Zone classification</p>
+            <p className="mt-0.5 font-medium text-foreground">
+              {geofence.zoneType.replaceAll("_", " ")}
+            </p>
+          </div>
+          <div className="gs-surface-soft rounded-xl px-3 py-2">
+            <p className="text-[11px] text-text-muted">Geometry</p>
+            <p className="mt-0.5 font-mono text-foreground gs-tabular">
+              {geofence.polygonRing && geofence.polygonRing.length >= 3
+                ? `${geofence.polygonRing.length} polygon vertices`
+                : geofence.center
+                  ? `${geofence.center.latitude.toFixed(4)}° N, ${geofence.center.longitude.toFixed(4)}° E`
+                  : "Division boundary"}
+            </p>
+          </div>
+          <div className="gs-surface-soft rounded-xl px-3 py-2">
+            <p className="text-[11px] text-text-muted">Buffer / Scope</p>
+            <p className="mt-0.5 font-medium text-foreground gs-tabular">
+              {typeof geofence.radiusMeters === "number"
+                ? `${geofence.radiusMeters.toLocaleString()} m radius`
+                : geofence.divisionId ?? "Division geofence"}
+            </p>
           </div>
         </div>
 

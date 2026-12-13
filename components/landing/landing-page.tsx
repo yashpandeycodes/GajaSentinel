@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   CheckCircle2,
   Compass,
@@ -187,11 +188,97 @@ function OdishaIkatDivider() {
   );
 }
 
+function Reveal({
+  children,
+  delayMs = 0,
+  className = "",
+}: {
+  children: ReactNode;
+  delayMs?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.14, rootMargin: "0px 0px -24px 0px" },
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      style={{ transitionDelay: `${delayMs}ms` }}
+      className={`transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none motion-reduce:opacity-100 motion-reduce:translate-y-0 ${
+        visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2.5"
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function LandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showNavbar, setShowNavbar] = useState(false);
+  const videoHeroRef = useRef<HTMLElement | null>(null);
   const [activeScenarioId, setActiveScenarioId] = useState<
     (typeof HERO_SCENARIOS)[number]["id"]
   >("similipal");
+  const [isPreviewPaused, setIsPreviewPaused] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const heroBottom = videoHeroRef.current?.getBoundingClientRect().bottom;
+      const shouldShow =
+        heroBottom !== undefined
+          ? heroBottom <= 140
+          : window.scrollY > window.innerHeight * 0.72;
+      setShowNavbar((prev) => (prev === shouldShow ? prev : shouldShow));
+      if (!shouldShow) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isPreviewPaused) return;
+    const timer = window.setInterval(() => {
+      setActiveScenarioId((prev) =>
+        prev === "similipal" ? "satkosia" : "similipal",
+      );
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [isPreviewPaused]);
 
   const activeScenario =
     HERO_SCENARIOS.find((item) => item.id === activeScenarioId) ??
@@ -199,8 +286,14 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 backdrop-blur-md">
+      {/* Top Navigation (appears on scroll below opening video) */}
+      <header
+        className={`fixed inset-x-0 top-0 z-30 border-b border-border/70 bg-background/90 backdrop-blur-md transition-all duration-300 ease-out ${
+          showNavbar
+            ? "translate-y-0 opacity-100 visible"
+            : "-translate-y-full opacity-0 pointer-events-none invisible"
+        }`}
+      >
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-3 group">
             <BrandMark
@@ -332,8 +425,142 @@ export function LandingPage() {
       </header>
 
       <main className="flex-1">
+        {/* Opening Forest Corridor Video Stage */}
+        <section
+          ref={videoHeroRef}
+          aria-label="GajaSentinel introduction"
+          className="relative overflow-hidden border-b border-border/60 bg-[#13100C] min-h-[100svh] flex items-center justify-center"
+        >
+          {/* Full-bleed background elephant corridor video */}
+          <video
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            poster="/images/odisha-corridor-hero.jpg"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full transform-gpu object-cover object-[50%_42%] opacity-90 contrast-[1.08] saturate-[1.12] brightness-[0.92]"
+          >
+            <source
+              src="/videos/odisha-corridor-opening.mp4"
+              type="video/mp4"
+            />
+          </video>
+
+          {/* Warm umber readability scrim + cinema edge vignette matched to golden-hour footage */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#13100B]/55 via-[#13100B]/22 to-[#13100B]/74"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 74% 76% at 50% 48%, transparent 35%, rgba(16, 13, 9, 0.76) 100%)",
+            }}
+          />
+
+          {/* Fine organic film-grain layer to soften upscaled compression banding */}
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.04] mix-blend-overlay"
+          >
+            <filter id="gsVideoFilmGrain">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.82"
+                numOctaves="3"
+                stitchTiles="stitch"
+              />
+            </filter>
+            <rect width="100%" height="100%" filter="url(#gsVideoFilmGrain)" />
+          </svg>
+
+          {/* Centered Editorial Title First, Supporting Text Sequentially After */}
+          <div className="relative z-10 mx-auto max-w-5xl px-6 py-16 text-center flex flex-col items-center gap-5">
+            {/* Soft warm focus halo directly behind the project name */}
+            <div
+              aria-hidden="true"
+              className="gs-hero-spotlight pointer-events-none absolute inset-x-4 top-1/2 -z-10 h-44 -translate-y-1/2 rounded-full blur-2xl"
+              style={{
+                background:
+                  "radial-gradient(ellipse at center, rgba(16, 13, 9, 0.65) 0%, rgba(244, 207, 123, 0.14) 52%, transparent 78%)",
+              }}
+            />
+
+            {/* 2. Eyebrow appears after the project name finishes landing */}
+            <span
+              style={{ animationDelay: "1020ms" }}
+              className="gs-hero-fade-down inline-flex items-center gap-2.5 rounded-full border border-[#F4CF7B]/35 bg-[#15120D]/75 px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] text-[#FAF3E3] backdrop-blur-sm"
+            >
+              <span
+                className="gs-pulse-dot h-2 w-2 rounded-full bg-[#F4CF7B] text-[#F4CF7B]"
+                aria-hidden="true"
+              />
+              <span>Odisha Forest Corridor Network</span>
+            </span>
+
+            {/* 1. Bold, highlighted project name enters FIRST */}
+            <h1
+              aria-label={SITE_CONFIG.officialName}
+              className="font-display text-4xl sm:text-6xl lg:text-[80px] font-extrabold uppercase tracking-[0.14em]"
+            >
+              <span className="sr-only">{SITE_CONFIG.officialName}</span>
+              <span
+                aria-hidden="true"
+                className="inline-flex flex-wrap justify-center rounded-2xl border border-[#F4CF7B]/20 bg-[#14110C]/40 px-5 py-2 sm:px-8 sm:py-2.5 backdrop-blur-[2px] shadow-[0_14px_44px_rgba(0,0,0,0.45)]"
+              >
+                {SITE_CONFIG.officialName.split("").map((char, idx) => (
+                  <span
+                    key={`${char}-${idx}`}
+                    style={{ animationDelay: `${80 + idx * 52}ms` }}
+                    className={`gs-hero-char ${
+                      idx < 4 ? "text-[#FFFDF7]" : "text-[#F4CF7B]"
+                    }`}
+                  >
+                    {char}
+                  </span>
+                ))}
+              </span>
+            </h1>
+
+            {/* Expanding warm sunlit gold divider line */}
+            <div
+              aria-hidden="true"
+              className="gs-hero-rule-expand h-[2px] w-52 sm:w-80 rounded-full"
+            />
+
+            {/* 3. Supporting tagline reveals after title & highlight bar */}
+            <p
+              style={{ animationDelay: "1260ms" }}
+              className="gs-animate-fade-up max-w-xl rounded-full border border-[#F4CF7B]/25 bg-[#15120D]/70 px-5 py-1.5 text-[14px] sm:text-[16px] font-medium leading-relaxed text-[#FFF8EA] backdrop-blur-sm"
+            >
+              Human&ndash;Elephant Conflict Intelligence &amp; Dynamic Forest
+              Response
+            </p>
+
+            {/* 4. Scroll cue appears last */}
+            <a
+              href="#overview"
+              style={{ animationDelay: "1480ms" }}
+              className="gs-animate-fade-up group mt-2 inline-flex items-center gap-2 rounded-xl border border-[#F4CF7B]/45 bg-[#15120D]/78 px-5 py-2.5 text-[13px] font-semibold text-[#FFF9EB] backdrop-blur-sm transition-all duration-200 hover:bg-[#251F15]/90 hover:border-[#F4CF7B]/80"
+            >
+              <span>Explore Command Overview</span>
+              <ArrowDown
+                className="gs-scroll-hint h-4 w-4 text-[#F4CF7B]"
+                aria-hidden="true"
+              />
+            </a>
+          </div>
+        </section>
+
         {/* Hero Section */}
-        <section className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 lg:pt-14 lg:pb-16">
+        <section
+          id="overview"
+          className="mx-auto max-w-6xl scroll-mt-16 px-4 pt-16 pb-14 sm:px-6 lg:pt-20 lg:pb-16"
+        >
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
             {/* Hero Copy */}
             <div className="lg:col-span-6 space-y-6 gs-animate-fade-up">
@@ -347,12 +574,12 @@ export function LandingPage() {
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.12] tracking-tight text-foreground">
+              <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.12] tracking-tight text-foreground">
                 Protecting Odisha&apos;s Corridors.{" "}
                 <span className="text-primary">
                   Coordinated by Forest Officers.
                 </span>
-              </h1>
+              </h2>
 
               <p className="max-w-xl text-[15px] sm:text-[16px] leading-relaxed text-text-secondary">
                 From Similipal&apos;s sal forests to Satkosia&apos;s riverine
@@ -404,10 +631,18 @@ export function LandingPage() {
 
             {/* Hero Visual + Interactive Neumorphic Advisory Card */}
             <div className="lg:col-span-6 gs-animate-fade-up gs-delay-1">
-              <div className="gs-surface-raised rounded-2xl p-4 sm:p-5 space-y-4">
+              <div
+                onMouseEnter={() => setIsPreviewPaused(true)}
+                onMouseLeave={() => setIsPreviewPaused(false)}
+                className="gs-surface-raised rounded-2xl p-4 sm:p-5 space-y-4"
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                    Interactive Advisory Preview
+                  <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                    <span
+                      className="gs-pulse-dot h-2 w-2 rounded-full bg-success text-success"
+                      aria-hidden="true"
+                    />
+                    <span>Interactive Advisory Preview</span>
                   </span>
                   <div
                     role="group"
@@ -420,7 +655,10 @@ export function LandingPage() {
                         <button
                           key={scenario.id}
                           type="button"
-                          onClick={() => setActiveScenarioId(scenario.id)}
+                          onClick={() => {
+                            setIsPreviewPaused(true);
+                            setActiveScenarioId(scenario.id);
+                          }}
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
                             active
                               ? "bg-surface text-primary shadow-floating"
@@ -443,16 +681,40 @@ export function LandingPage() {
                     priority
                     className="h-52 sm:h-60 w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
+                  {/* Subtle animated corridor vector overlay */}
+                  <svg
+                    viewBox="0 0 180 72"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3 top-3 h-14 w-36 opacity-85"
+                  >
+                    <path
+                      d="M12 52 C 48 46, 82 22, 126 26 C 146 28, 158 18, 168 12"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.45)"
+                      strokeWidth="1.5"
+                    />
+                    <path
+                      d="M12 52 C 48 46, 82 22, 126 26 C 146 28, 158 18, 168 12"
+                      fill="none"
+                      stroke="#A7E3C1"
+                      strokeWidth="1.75"
+                      strokeDasharray="6 6"
+                      className="gs-corridor-trace"
+                    />
+                    <circle cx="12" cy="52" r="3" fill="#FFFFFF" opacity="0.85" />
+                    <circle cx="126" cy="26" r="3.5" fill="#48BB78" />
+                    <circle cx="168" cy="12" r="2.5" fill="#F0C27B" />
+                  </svg>
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#162118]/85 via-[#162118]/40 to-transparent p-4 flex items-end justify-between gap-2">
                     <div key={`${activeScenario.id}-caption`} className="gs-animate-swap">
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-white/80">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-white/90">
                         {activeScenario.badge}
                       </p>
                       <p className="font-display text-[15px] font-semibold text-white">
                         {activeScenario.corridorTitle}
                       </p>
                     </div>
-                    <span className="rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 px-2.5 py-1 font-mono text-[11px] font-medium text-white">
+                    <span className="rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 px-2.5 py-1 font-mono text-[11px] font-medium text-white shrink-0">
                       {SITE_CONFIG.demoIndicator}
                     </span>
                   </div>
@@ -537,30 +799,36 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKFLOW_STEPS.map((item, idx) => (
-              <div
-                key={item.step}
-                className={`gs-surface-raised gs-animate-fade-up gs-delay-${idx + 1} rounded-2xl p-5 flex flex-col justify-between gap-3 transition-transform duration-200 hover:-translate-y-0.5`}
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="gs-surface-recessed rounded-lg px-2.5 py-1 font-mono text-[12px] font-bold text-primary">
-                      {item.step}
-                    </span>
-                    <span className="font-mono text-[10px] font-medium text-text-muted">
-                      {item.tag}
-                    </span>
+          <div className="relative">
+            {/* Subtle connecting trace behind desktop workflow cards */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none hidden lg:block absolute inset-x-10 top-10 h-px bg-gradient-to-r from-primary/20 via-primary/50 to-primary/20"
+            />
+            <div className="relative z-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {WORKFLOW_STEPS.map((item, idx) => (
+                <Reveal key={item.step} delayMs={idx * 60}>
+                  <div className="gs-surface-raised h-full rounded-2xl p-5 flex flex-col justify-between gap-3 transition-transform duration-200 hover:-translate-y-0.5">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="gs-surface-recessed rounded-lg px-2.5 py-1 font-mono text-[12px] font-bold text-primary">
+                          {item.step}
+                        </span>
+                        <span className="font-mono text-[10px] font-medium text-text-muted">
+                          {item.tag}
+                        </span>
+                      </div>
+                      <h3 className="font-display text-[15px] font-semibold text-foreground">
+                        {item.title}
+                      </h3>
+                      <p className="text-[13px] leading-relaxed text-text-secondary">
+                        {item.description}
+                      </p>
+                    </div>
                   </div>
-                  <h3 className="font-display text-[15px] font-semibold text-foreground">
-                    {item.title}
-                  </h3>
-                  <p className="text-[13px] leading-relaxed text-text-secondary">
-                    {item.description}
-                  </p>
-                </div>
-              </div>
-            ))}
+                </Reveal>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -607,21 +875,26 @@ export function LandingPage() {
               </div>
 
               <div className="grid gap-3.5 sm:grid-cols-2">
-                {ODISHA_CORRIDORS.map((corridor) => (
-                  <div
-                    key={corridor.name}
-                    className="gs-surface-soft rounded-xl p-4 space-y-1.5"
-                  >
-                    <h3 className="font-display text-[14px] font-semibold text-foreground">
-                      {corridor.name}
-                    </h3>
-                    <p className="font-mono text-[11px] font-medium text-primary">
-                      {corridor.region}
-                    </p>
-                    <p className="text-[12px] text-text-secondary leading-relaxed">
-                      {corridor.focus}
-                    </p>
-                  </div>
+                {ODISHA_CORRIDORS.map((corridor, idx) => (
+                  <Reveal key={corridor.name} delayMs={idx * 60}>
+                    <div className="group gs-surface-soft h-full rounded-xl p-4 space-y-1.5 transition-transform duration-200 hover:-translate-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-display text-[14px] font-semibold text-foreground">
+                          {corridor.name}
+                        </h3>
+                        <ArrowRight
+                          className="h-3.5 w-3.5 text-primary/70 shrink-0 transition-transform duration-200 group-hover:translate-x-1"
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <p className="font-mono text-[11px] font-medium text-primary">
+                        {corridor.region}
+                      </p>
+                      <p className="text-[12px] text-text-secondary leading-relaxed">
+                        {corridor.focus}
+                      </p>
+                    </div>
+                  </Reveal>
                 ))}
               </div>
             </div>
@@ -652,20 +925,19 @@ export function LandingPage() {
             {CAPABILITIES.map((item, idx) => {
               const Icon = item.icon;
               return (
-                <div
-                  key={item.title}
-                  className={`gs-surface-raised gs-animate-fade-up gs-delay-${idx + 1} rounded-2xl p-5 flex flex-col gap-3 transition-transform duration-200 hover:-translate-y-0.5`}
-                >
-                  <div className="gs-surface-recessed flex h-10 w-10 items-center justify-center rounded-xl text-primary">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
+                <Reveal key={item.title} delayMs={idx * 60}>
+                  <div className="gs-surface-raised h-full rounded-2xl p-5 flex flex-col gap-3 transition-transform duration-200 hover:-translate-y-0.5">
+                    <div className="gs-surface-recessed flex h-10 w-10 items-center justify-center rounded-xl text-primary">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="font-display text-[15px] font-semibold text-foreground">
+                      {item.title}
+                    </h3>
+                    <p className="text-[13px] leading-relaxed text-text-secondary">
+                      {item.description}
+                    </p>
                   </div>
-                  <h3 className="font-display text-[15px] font-semibold text-foreground">
-                    {item.title}
-                  </h3>
-                  <p className="text-[13px] leading-relaxed text-text-secondary">
-                    {item.description}
-                  </p>
-                </div>
+                </Reveal>
               );
             })}
           </div>
@@ -693,33 +965,37 @@ export function LandingPage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {ROLE_PORTALS.map((portal) => (
-                <Link
-                  key={portal.role}
-                  href="/login"
-                  className="gs-floating rounded-xl p-4 flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-[15px] font-semibold text-foreground">
-                        {portal.role}
-                      </span>
-                      <span className="gs-surface-soft rounded-md px-2 py-0.5 text-[10px] font-semibold text-primary">
-                        {portal.badge}
-                      </span>
+              {ROLE_PORTALS.map((portal, idx) => (
+                <Reveal key={portal.role} delayMs={idx * 60}>
+                  <Link
+                    href="/login"
+                    className="group gs-floating h-full rounded-xl p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-[15px] font-semibold text-foreground">
+                          {portal.role}
+                        </span>
+                        <span className="gs-surface-soft rounded-md px-2 py-0.5 text-[10px] font-semibold text-primary">
+                          {portal.badge}
+                        </span>
+                      </div>
+                      <p className="text-[12px] font-medium text-text-muted">
+                        {portal.title}
+                      </p>
+                      <p className="text-[13px] leading-relaxed text-text-secondary">
+                        {portal.description}
+                      </p>
                     </div>
-                    <p className="text-[12px] font-medium text-text-muted">
-                      {portal.title}
-                    </p>
-                    <p className="text-[13px] leading-relaxed text-text-secondary">
-                      {portal.description}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-primary pt-1">
-                    <span>Open portal</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </div>
-                </Link>
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-primary pt-1">
+                      <span>Open portal</span>
+                      <ArrowRight
+                        className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </Link>
+                </Reveal>
               ))}
             </div>
           </div>

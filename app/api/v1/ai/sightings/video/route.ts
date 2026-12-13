@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { LocalEvidenceStorageAdapter } from "@/lib/ai";
+import { PgEvidenceStorageAdapter } from "@/lib/ai/evidence/pg-media-storage";
 import { requireAuth } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
@@ -91,12 +91,14 @@ export async function POST(request: Request) {
           ? ".mov"
           : ".mp4";
     const safeFilename = `${reportId}-${crypto.randomUUID().slice(0, 8)}${ext}`;
-    const storage = new LocalEvidenceStorageAdapter();
+    const storage = new PgEvidenceStorageAdapter();
     const stored = await storage.putObject({
       folder: path.posix.join("evidence", "videos"),
       safeFilename,
       bytes,
       mimeType,
+      ownerUserId: auth.user.id,
+      reportId,
     });
 
     await prisma.sightingReport.update({

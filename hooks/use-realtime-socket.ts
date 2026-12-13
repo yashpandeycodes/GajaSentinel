@@ -96,6 +96,27 @@ function makeClientEventId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
+function showDesktopNotification(
+  title: string,
+  body: string,
+  tag?: string,
+): void {
+  try {
+    if (
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      new Notification(title, {
+        body,
+        ...(tag ? { tag } : {}),
+      });
+    }
+  } catch {
+    // Non-blocking fallback when Notification constructor is restricted
+  }
+}
+
 export function useRealtimeSocketClient({
   status,
   session,
@@ -216,11 +237,68 @@ export function useRealtimeSocketClient({
           }
           break;
         }
-        case "incident:verified":
+        case "incident:verified": {
+          if (session.user.role === "CITIZEN") {
+            scheduleCitizenRefresh();
+          } else if (session.user.role === "OFFICER") {
+            scheduleOperationsRefresh();
+          }
+          break;
+        }
         case "alert:published": {
           if (session.user.role === "CITIZEN") {
             scheduleCitizenRefresh();
           } else if (session.user.role === "OFFICER") {
+            scheduleOperationsRefresh();
+          }
+          if (payload.severity === "urgent") {
+            const title =
+              typeof payload.title === "string" && payload.title.length > 0
+                ? payload.title
+                : "Urgent Elephant Safety Alert";
+            const body =
+              typeof payload.message === "string"
+                ? payload.message
+                : "Immediate safety advisory published for your division.";
+            const tag =
+              typeof payload.alertId === "string"
+                ? `alert-${payload.alertId}`
+                : undefined;
+            showDesktopNotification(title, body, tag);
+          }
+          break;
+        }
+        case "notification:new": {
+          if (session.user.role === "CITIZEN") {
+            scheduleCitizenRefresh();
+          } else {
+            scheduleOperationsRefresh();
+          }
+          if (
+            payload.severity === "warning" ||
+            payload.severity === "critical"
+          ) {
+            const title =
+              typeof payload.title === "string" && payload.title.length > 0
+                ? payload.title
+                : "GajaSentinel Operational Alert";
+            const body =
+              typeof payload.body === "string"
+                ? payload.body
+                : "New priority notification received.";
+            const tag =
+              typeof payload.notificationId === "string"
+                ? `notif-${payload.notificationId}`
+                : undefined;
+            showDesktopNotification(title, body, tag);
+          }
+          break;
+        }
+        case "incident:cluster:updated": {
+          if (
+            session.user.role === "OFFICER" ||
+            session.user.role === "ADMIN"
+          ) {
             scheduleOperationsRefresh();
           }
           break;
@@ -355,6 +433,7 @@ export function useRealtimeSocketClient({
           "incident:created",
           "incident:verified",
           "incident:updated",
+          "incident:cluster:updated",
           "responder:location:broadcast",
           "responder:status:changed",
           "assignment:created",
@@ -364,6 +443,7 @@ export function useRealtimeSocketClient({
           "geofence:transition",
           "route:obstruction:broadcast",
           "alert:published",
+          "notification:new",
         ] as const;
 
         for (const eventName of watchedEvents) {

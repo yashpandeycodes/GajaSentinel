@@ -125,6 +125,43 @@ export function ResponderAssignmentPanel({
         </div>
       )}
 
+      {incident.assignmentHistory && incident.assignmentHistory.length > 0 && (
+        <div className="rounded-xl border border-border bg-surface-secondary/35 p-3 space-y-2 text-[12px]">
+          <p className="font-semibold text-foreground">
+            Assignment History ({incident.assignmentHistory.length})
+          </p>
+          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+            {incident.assignmentHistory.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-surface px-2.5 py-1.5"
+              >
+                <div className="min-w-0">
+                  <span className="font-mono font-semibold text-foreground">
+                    {item.unitCode}
+                  </span>{" "}
+                  <span className="text-foreground">{item.responderName}</span>
+                  {item.rejectionReason && (
+                    <p className="text-[11px] text-danger">
+                      Rejected: {item.rejectionReason}
+                    </p>
+                  )}
+                  <p className="font-mono text-[10px] text-text-muted">
+                    Assigned {formatShortTimestamp(item.assignedAtIso)}
+                    {item.completedAtIso
+                      ? ` · Done ${formatShortTimestamp(item.completedAtIso)}`
+                      : ""}
+                  </p>
+                </div>
+                <span className="font-mono text-[10px] font-semibold text-text-secondary">
+                  {item.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {statusError && (
         <p role="alert" className="text-[12px] font-medium text-danger">
           {statusError}
@@ -193,6 +230,7 @@ export function ResponderAssignmentPanel({
 
       <ResponderAssignmentModal
         open={assignModalOpen}
+        incidentId={incident.id}
         incidentCode={incident.code}
         incidentLocation={incident.generalLocation}
         currentlyAssignedId={incident.assignedResponderId}

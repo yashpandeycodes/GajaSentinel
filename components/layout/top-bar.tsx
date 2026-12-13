@@ -22,22 +22,22 @@ const CONNECTION_META: Record<
   { label: string; dotClass: string; textClass: string }
 > = {
   standby: {
-    label: "Telemetry Standby",
+    label: "Ready",
     dotClass: "bg-sage",
     textClass: "text-text-secondary",
   },
   connected: {
-    label: "Stream Active",
+    label: "Live",
     dotClass: "bg-success",
     textClass: "text-success",
   },
   degraded: {
-    label: "Relay Degraded",
+    label: "Reconnecting",
     dotClass: "bg-warning",
     textClass: "text-warning",
   },
   offline: {
-    label: "Offline Mode",
+    label: "Offline",
     dotClass: "bg-danger",
     textClass: "text-danger",
   },
@@ -113,7 +113,7 @@ export function TopBar({
 
           <div
             className="hidden lg:inline-flex items-center gap-2 rounded-lg bg-surface-secondary/75 px-2.5 py-1.5 text-[12px] font-medium"
-            title={`Realtime transport: ${connection.label}`}
+            title={`Live connection status: ${connection.label}`}
           >
             <span
               className={`h-2 w-2 rounded-full shrink-0 ${connection.dotClass} ${

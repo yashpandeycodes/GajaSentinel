@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { IS_DEMO_AUTH_ENABLED } from "@/config/auth";
+import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import {
   getAuthAdapter,
   getDemoAdapterIfEnabled,
@@ -205,12 +206,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 
   const logout = useCallback(async () => {
+    if (session && !session.isDemo && session.user.role === "RESPONDER") {
+      await fetch(API_ENDPOINTS.responders.meStatus, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "OFF_DUTY" }),
+      }).catch(() => {});
+    }
     const adapter = getAuthAdapter();
     await adapter.logout();
     setSession(null);
     setError(null);
     setStatus("unauthenticated");
-  }, []);
+  }, [session]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

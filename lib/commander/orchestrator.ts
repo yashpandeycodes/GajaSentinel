@@ -19,7 +19,7 @@ import {
 import { createCommanderToolRegistry } from "./tools/commander-tools";
 import type { ToolRegistry } from "./tools/registry";
 
-export const DEFAULT_MAX_TOOL_ROUNDS = 5;
+export const DEFAULT_MAX_TOOL_ROUNDS = 8;
 
 export interface CommanderDependencies {
   provider: AIProvider;
@@ -150,6 +150,54 @@ function extractRecommendationCandidate(
   }
 }
 
+/**
+ * Enforces `requiresOfficerApproval: true` on all AI-generated actions,
+ * patrol proposals, and alert drafts before strict Zod validation.
+ * `reviewStatus` is intentionally left untouched so invalid/auto-approved
+ * recommendations are still rejected.
+ */
+function enforceAdvisoryApprovalFlags(candidate: unknown): unknown {
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+    return candidate;
+  }
+
+  const record = { ...(candidate as Record<string, unknown>) };
+
+  if (Array.isArray(record.recommendedActions)) {
+    record.recommendedActions = record.recommendedActions.map((item) =>
+      item && typeof item === "object" && !Array.isArray(item)
+        ? { ...(item as Record<string, unknown>), requiresOfficerApproval: true }
+        : item,
+    );
+  }
+
+  if (Array.isArray(record.responseOptions)) {
+    record.responseOptions = record.responseOptions.map((option) => {
+      if (!option || typeof option !== "object" || Array.isArray(option)) {
+        return option;
+      }
+      const opt = { ...(option as Record<string, unknown>) };
+      if (Array.isArray(opt.patrolProposals)) {
+        opt.patrolProposals = opt.patrolProposals.map((p) =>
+          p && typeof p === "object" && !Array.isArray(p)
+            ? { ...(p as Record<string, unknown>), requiresOfficerApproval: true }
+            : p,
+        );
+      }
+      if (Array.isArray(opt.alertDrafts)) {
+        opt.alertDrafts = opt.alertDrafts.map((a) =>
+          a && typeof a === "object" && !Array.isArray(a)
+            ? { ...(a as Record<string, unknown>), requiresOfficerApproval: true }
+            : a,
+        );
+      }
+      return opt;
+    });
+  }
+
+  return record;
+}
+
 export function createCommanderOrchestrator(
   deps: CommanderDependencies,
 ): CommanderOrchestrator {
@@ -234,9 +282,11 @@ export function createCommanderOrchestrator(
           continue;
         }
 
-        const candidate = extractRecommendationCandidate(
-          response.structuredOutput,
-          response.text,
+        const candidate = enforceAdvisoryApprovalFlags(
+          extractRecommendationCandidate(
+            response.structuredOutput,
+            response.text,
+          ),
         );
         const validated = CommanderRecommendationSchema.parse(candidate);
 

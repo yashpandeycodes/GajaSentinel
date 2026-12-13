@@ -277,7 +277,7 @@ const EN_CITIZEN_MESSAGES: CitizenMessages = {
       photoRemoveButton: "Remove photo",
       voiceTitle: "Voice description (optional)",
       voiceSubtitle:
-        "Record a short audio description if typing is inconvenient. AI transcription is not active in this milestone.",
+        "Record a short Odia or English voice note or upload an audio file. Gemini AI transcribes and summarizes it for forest officers upon submission.",
       voiceStartButton: "Start recording",
       voiceStopButton: "Stop recording",
       voiceDeleteButton: "Delete",
@@ -521,7 +521,7 @@ const OR_CITIZEN_MESSAGES: CitizenMessages = {
       photoRemoveButton: "ଫଟୋ ହଟାନ୍ତୁ",
       voiceTitle: "ଭଏସ୍ ବିବରଣୀ (ଇଚ୍ଛାଧୀନ)",
       voiceSubtitle:
-        "ଟାଇପ୍ କରିବା ଅସୁବିଧା ହେଲେ ଛୋଟ ଅଡିଓ ରେକର୍ଡ କରନ୍ତୁ।",
+        "ଟାଇପ୍ କରିବା ଅସୁବିଧା ହେଲେ ଓଡ଼ିଆ କିମ୍ବା ଇଂରାଜୀରେ ଅଡିଓ ରେକର୍ଡ କିମ୍ବା ଫାଇଲ୍ ଅପଲୋଡ୍ କରନ୍ତୁ। ଦାଖଲ ପରେ AI ଏହାକୁ ସ୍ୱୟଂଚାଳିତ ଭାବେ ଲେଖା ଓ ସାରାଂଶରେ ରୂପାନ୍ତର କରେ।",
       voiceStartButton: "ରେକର୍ଡିଂ ଆରମ୍ଭ କରନ୍ତୁ",
       voiceStopButton: "ରେକର୍ଡିଂ ବନ୍ଦ କରନ୍ତୁ",
       voiceDeleteButton: "ହଟାନ୍ତୁ",

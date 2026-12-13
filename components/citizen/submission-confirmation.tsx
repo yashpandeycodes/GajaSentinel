@@ -1,5 +1,12 @@
 import Link from "next/link";
-import { CheckCircle2, ClipboardList, Home, Info } from "lucide-react";
+import {
+  CheckCircle2,
+  ClipboardList,
+  FileAudio,
+  Home,
+  Info,
+  Sparkles,
+} from "lucide-react";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import type { CitizenMessages } from "@/lib/i18n/citizen-messages";
 import type { SubmissionResult } from "@/types";
@@ -68,6 +75,72 @@ export function SubmissionConfirmation({
           />
         </div>
       </div>
+
+      {(result.voiceTranscript ||
+        result.voiceTranslatedSummary ||
+        result.voiceOdiaSummary ||
+        result.imageAssessmentSummary) && (
+        <div className="gs-surface-soft rounded-2xl p-4 space-y-3 border border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+              <span className="text-[13px] font-semibold text-foreground">
+                AI Evidence Screening Summary (Advisory)
+              </span>
+            </div>
+            {result.voiceDetectedLanguage && (
+              <span className="rounded-lg border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+                Language: {result.voiceDetectedLanguage}
+              </span>
+            )}
+          </div>
+
+          {result.voiceTranscript && (
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
+                <FileAudio className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>Voice transcript</span>
+              </p>
+              <p className="text-[13px] text-foreground leading-relaxed">
+                {result.voiceTranscript}
+              </p>
+            </div>
+          )}
+
+          {result.voiceTranslatedSummary && (
+            <div className="space-y-1 border-t border-border-subtle pt-2">
+              <p className="text-[11px] font-medium text-text-muted">
+                English operational summary
+              </p>
+              <p className="text-[13px] text-text-secondary leading-relaxed">
+                {result.voiceTranslatedSummary}
+              </p>
+            </div>
+          )}
+
+          {result.voiceOdiaSummary && (
+            <div className="space-y-1 border-t border-border-subtle pt-2">
+              <p className="text-[11px] font-medium text-text-muted">
+                Odia summary (ଓଡ଼ିଆ ସାରାଂଶ)
+              </p>
+              <p className="text-[13px] text-text-secondary leading-relaxed">
+                {result.voiceOdiaSummary}
+              </p>
+            </div>
+          )}
+
+          {result.imageAssessmentSummary && (
+            <div className="space-y-1 border-t border-border-subtle pt-2">
+              <p className="text-[11px] font-medium text-text-muted">
+                Photo evidence note
+              </p>
+              <p className="text-[13px] text-text-secondary leading-relaxed">
+                {result.imageAssessmentSummary}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {isDemo && (
         <div className="flex items-start gap-2.5 rounded-xl border border-[#EAD7B1] bg-[#FBF7EE] p-3.5 text-[12px] text-[#7D5112] leading-relaxed">

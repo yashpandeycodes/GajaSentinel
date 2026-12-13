@@ -294,12 +294,14 @@ export function SharedProfileView() {
                 </div>
                 <div className="gs-surface-soft rounded-xl px-3 py-2">
                   <p className="text-[11px] text-text-muted">
-                    Telemetry stream posture
+                    Live connection
                   </p>
                   <p className="mt-0.5 text-[13px] font-medium text-foreground">
                     {session.isDemo
-                      ? "Demo preview (live socket off)"
-                      : `Socket.IO: ${realtime.socketState}`}
+                      ? "Demo preview mode"
+                      : realtime.socketState === "connected"
+                        ? "Live updates active"
+                        : `Status: ${realtime.socketState}`}
                   </p>
                 </div>
               </div>
@@ -517,12 +519,7 @@ export function SharedProfileView() {
             </h2>
           </div>
           <p className="text-[12px] text-text-secondary leading-relaxed">
-            Account details above reflect the current read-only{" "}
-            <code className="font-mono text-foreground">/api/v1/auth/me</code>{" "}
-            session payload. Updating display name, phone number, or assigned
-            locality requires a backend{" "}
-            <code className="font-mono text-foreground">PATCH</code> profile
-            endpoint and is intentionally kept read-only until connected.
+            Your account profile and division permissions are managed by your system administrator to preserve audit integrity.
           </p>
           <p className="text-[11px] text-text-muted">
             Role and division permissions are managed solely by authorized

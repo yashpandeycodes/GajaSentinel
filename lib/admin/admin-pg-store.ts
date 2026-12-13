@@ -45,7 +45,18 @@ export interface AdminGeofenceRecord {
   latitude: number | null;
   longitude: number | null;
   radiusMeters: number | null;
+  polygonRing?: Array<[number, number]>;
   isActive: boolean;
+  createdAt: string;
+}
+
+export interface AdminVillageRecord {
+  id: string;
+  name: string;
+  divisionId: string;
+  population: number;
+  latitude: number;
+  longitude: number;
   createdAt: string;
 }
 
@@ -144,9 +155,10 @@ export async function saveOperationalSettings(
 export async function listDivisionsAndGeofences(): Promise<{
   divisions: AdminDivisionRecord[];
   geofences: AdminGeofenceRecord[];
+  villages: AdminVillageRecord[];
 }> {
   const pool = getPool();
-  const [divRes, gfRes] = await Promise.all([
+  const [divRes, gfRes, villageRes] = await Promise.all([
     pool.query<{
       id: string;
       name: string;
@@ -166,6 +178,7 @@ export async function listDivisionsAndGeofences(): Promise<{
       lat: number | null;
       lng: number | null;
       radius_meters: number | null;
+      geojson_text: string | null;
       is_active: boolean;
       created_at: Date;
     }>(
@@ -178,11 +191,34 @@ export async function listDivisionsAndGeofences(): Promise<{
          CASE WHEN center IS NOT NULL THEN ST_Y(center::geometry) ELSE NULL END AS lat,
          CASE WHEN center IS NOT NULL THEN ST_X(center::geometry) ELSE NULL END AS lng,
          radius_meters,
+         CASE WHEN polygon IS NOT NULL THEN ST_AsGeoJSON(polygon::geometry) ELSE NULL END AS geojson_text,
          is_active,
          created_at
        FROM geofences
        ORDER BY created_at DESC`,
     ),
+    pool
+      .query<{
+        id: string;
+        name: string;
+        division_id: string;
+        population: number;
+        lat: number;
+        lng: number;
+        created_at: Date;
+      }>(
+        `SELECT
+           id,
+           name,
+           division_id,
+           population,
+           ST_Y(center::geometry) AS lat,
+           ST_X(center::geometry) AS lng,
+           created_at
+         FROM villages
+         ORDER BY created_at DESC`,
+      )
+      .catch(() => ({ rows: [] })),
   ]);
 
   return {
@@ -192,16 +228,51 @@ export async function listDivisionsAndGeofences(): Promise<{
       district: row.district,
       createdAt: row.created_at.toISOString(),
     })),
-    geofences: gfRes.rows.map((row) => ({
+    geofences: gfRes.rows.map((row) => {
+      let polygonRing: Array<[number, number]> | undefined;
+      if (row.geojson_text) {
+        try {
+          const parsed = JSON.parse(row.geojson_text) as {
+            type?: string;
+            coordinates?: number[][][];
+          };
+          const ring = parsed.coordinates?.[0];
+          if (Array.isArray(ring) && ring.length >= 3) {
+            polygonRing = ring
+              .filter(
+                (pt) =>
+                  Array.isArray(pt) &&
+                  pt.length >= 2 &&
+                  Number.isFinite(pt[0]) &&
+                  Number.isFinite(pt[1]),
+              )
+              .map((pt) => [pt[1], pt[0]]);
+          }
+        } catch {
+          polygonRing = undefined;
+        }
+      }
+      return {
+        id: row.id,
+        name: row.name,
+        divisionId: row.division_id,
+        zoneType: row.zone_type,
+        fenceKind: row.fence_kind,
+        latitude: row.lat,
+        longitude: row.lng,
+        radiusMeters: row.radius_meters,
+        ...(polygonRing ? { polygonRing } : {}),
+        isActive: row.is_active,
+        createdAt: row.created_at.toISOString(),
+      };
+    }),
+    villages: villageRes.rows.map((row) => ({
       id: row.id,
       name: row.name,
       divisionId: row.division_id,
-      zoneType: row.zone_type,
-      fenceKind: row.fence_kind,
+      population: row.population,
       latitude: row.lat,
       longitude: row.lng,
-      radiusMeters: row.radius_meters,
-      isActive: row.is_active,
       createdAt: row.created_at.toISOString(),
     })),
   };
@@ -347,4 +418,141 @@ export async function toggleGeofenceActiveRecord(
     isActive: row.is_active,
     createdAt: row.created_at.toISOString(),
   };
+}
+
+export async function createPolygonGeofenceRecord(params: {
+  name: string;
+  divisionId: string;
+  district?: string;
+  zoneType: AdminGeofenceRecord["zoneType"];
+  polygonRing: Array<[number, number]>;
+}): Promise<AdminGeofenceRecord> {
+  const pool = getPool();
+  const divisionId = params.divisionId.trim();
+  await pool.query(
+    `INSERT INTO divisions (id, name, district)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO NOTHING`,
+    [divisionId, divisionId, params.district?.trim() || "Odisha"],
+  );
+
+  const ring = [...params.polygonRing];
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first && last && (first[0] !== last[0] || first[1] !== last[1])) {
+    ring.push(first);
+  }
+  const wktCoords = ring.map(([lat, lng]) => `${lng} ${lat}`).join(", ");
+  const wkt = `SRID=4326;POLYGON((${wktCoords}))`;
+  const geofenceId = `gf-poly-${crypto.randomUUID().slice(0, 8)}`;
+
+  const res = await pool.query<{
+    id: string;
+    name: string;
+    division_id: string;
+    zone_type: AdminGeofenceRecord["zoneType"];
+    fence_kind: string;
+    lat: number | null;
+    lng: number | null;
+    is_active: boolean;
+    created_at: Date;
+  }>(
+    `INSERT INTO geofences (
+       id, name, division_id, zone_type, fence_kind, polygon, is_active
+     ) VALUES (
+       $1, $2, $3, $4, 'polygon', ST_GeogFromText($5), TRUE
+     )
+     RETURNING
+       id, name, division_id, zone_type, fence_kind,
+       ST_Y(ST_Centroid(polygon::geometry)) AS lat,
+       ST_X(ST_Centroid(polygon::geometry)) AS lng,
+       is_active, created_at`,
+    [geofenceId, params.name.trim(), divisionId, params.zoneType, wkt],
+  );
+
+  const row = res.rows[0];
+  return {
+    id: row.id,
+    name: row.name,
+    divisionId: row.division_id,
+    zoneType: row.zone_type,
+    fenceKind: row.fence_kind,
+    latitude: row.lat,
+    longitude: row.lng,
+    radiusMeters: null,
+    polygonRing: ring,
+    isActive: row.is_active,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
+export async function upsertVillageRecord(params: {
+  id?: string;
+  name: string;
+  divisionId: string;
+  district?: string;
+  population: number;
+  latitude: number;
+  longitude: number;
+}): Promise<AdminVillageRecord> {
+  const pool = getPool();
+  const divisionId = params.divisionId.trim();
+  await pool.query(
+    `INSERT INTO divisions (id, name, district)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO NOTHING`,
+    [divisionId, divisionId, params.district?.trim() || "Odisha"],
+  );
+
+  const villageId = params.id?.trim() || `vil-${crypto.randomUUID().slice(0, 8)}`;
+  const res = await pool.query<{
+    id: string;
+    name: string;
+    division_id: string;
+    population: number;
+    lat: number;
+    lng: number;
+    created_at: Date;
+  }>(
+    `INSERT INTO villages (id, name, division_id, population, center)
+     VALUES (
+       $1, $2, $3, $4,
+       ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography
+     )
+     ON CONFLICT (id) DO UPDATE SET
+       name = EXCLUDED.name,
+       division_id = EXCLUDED.division_id,
+       population = EXCLUDED.population,
+       center = EXCLUDED.center
+     RETURNING
+       id, name, division_id, population,
+       ST_Y(center::geometry) AS lat,
+       ST_X(center::geometry) AS lng,
+       created_at`,
+    [
+      villageId,
+      params.name.trim(),
+      divisionId,
+      Math.max(0, Math.round(params.population)),
+      params.longitude,
+      params.latitude,
+    ],
+  );
+
+  const row = res.rows[0];
+  return {
+    id: row.id,
+    name: row.name,
+    divisionId: row.division_id,
+    population: row.population,
+    latitude: row.lat,
+    longitude: row.lng,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
+export async function deleteVillageRecord(villageId: string): Promise<boolean> {
+  const pool = getPool();
+  const res = await pool.query(`DELETE FROM villages WHERE id = $1`, [villageId]);
+  return (res.rowCount ?? 0) > 0;
 }

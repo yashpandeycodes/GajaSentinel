@@ -158,8 +158,7 @@ export function NotificationMenu({ workspaceRole }: NotificationMenuProps) {
           )}
 
           <p className="mt-2.5 border-t border-border-subtle pt-2 text-[10px] text-text-muted">
-            Session feed derived from live alerts, incidents, and Socket.IO
-            events. Account-wide read/unread sync awaits backend support.
+            Live activity feed from nearby sightings, community alerts, and dispatch updates.
           </p>
         </div>
       )}

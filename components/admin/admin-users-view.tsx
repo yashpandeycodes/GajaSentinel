@@ -71,7 +71,7 @@ export function AdminUsersView() {
     if (!res.ok) {
       return {
         users: [] as AdminUserDto[],
-        error: data?.message ?? "Failed to load Supabase users.",
+        error: data?.message ?? "Failed to load users.",
       };
     }
     return { users: data?.users ?? [], error: null as string | null };
@@ -220,7 +220,7 @@ export function AdminUsersView() {
       </header>
 
       {isDemo && (
-        <SampleDataNotice label="Demo Mode · Live PostgreSQL user provisioning & permission updates (/api/v1/admin/users) require an authenticated backend Admin session." />
+        <SampleDataNotice label="Demo Mode · User provisioning and role edits require a signed-in Admin session." />
       )}
 
       {statusNote ? (
@@ -246,7 +246,7 @@ export function AdminUsersView() {
                 Provision New Account
               </h2>
               <span className="text-[12px] text-text-muted">
-                Argon2 hashed password · persisted to Supabase
+                Encrypted account credentials
               </span>
             </div>
 
@@ -403,9 +403,35 @@ export function AdminUsersView() {
                         </select>
                       </td>
                       <td className="py-2.5 pr-4 text-text-secondary">
-                        {user.responderProfile
-                          ? `${user.responderProfile.division ?? "Odisha Forest Division"} (${user.responderProfile.status})`
-                          : "—"}
+                        {user.role === "RESPONDER" || user.responderProfile ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              aria-label={`Division for ${user.name}`}
+                              defaultValue={
+                                user.responderProfile?.division ?? "Odisha Forest Division"
+                              }
+                              disabled={busy || isDemo}
+                              onBlur={(e) => {
+                                const val = e.target.value.trim();
+                                const prev =
+                                  user.responderProfile?.division ??
+                                  "Odisha Forest Division";
+                                if (val.length >= 2 && val !== prev) {
+                                  void handleUpdateUser(user.id, { division: val });
+                                }
+                              }}
+                              className="gs-surface-recessed h-8 w-44 rounded-lg px-2 text-[12px] text-foreground"
+                            />
+                            {user.responderProfile?.status ? (
+                              <span className="text-[11px] text-text-muted">
+                                ({user.responderProfile.status})
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="py-2.5 pr-4">
                         <StatusBadge tone={user.isActive ? "success" : "warning"}>

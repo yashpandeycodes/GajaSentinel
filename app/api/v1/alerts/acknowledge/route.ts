@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/authorization";
+import { saveAlertAcknowledgement } from "@/lib/pg-operational-store";
 import { prisma } from "@/lib/prisma";
 
 const ackSchema = z
   .object({
     alertId: z.string().trim().min(1).max(160),
+    responseType: z
+      .enum(["RECEIVED", "UNDERSTOOD", "NEED_ASSISTANCE"])
+      .default("RECEIVED"),
+    note: z.string().trim().max(500).optional(),
   })
   .strict();
 
 /**
  * Allows citizens/users to confirm receipt of a community safety alert (`POST /api/v1/alerts/acknowledge`).
- * Marks matching VILLAGE_SAFETY_ALERT notifications read and persists an ALERT_ACKNOWLEDGEMENT
- * record when acknowledging incident-derived advisories.
+ * Persists 3-state acknowledgement in gaja_alert_acknowledgements AND marks matching
+ * Notification rows read (`isRead = true`).
  */
 export async function POST(request: Request) {
   const auth = await requireAuth();
@@ -29,10 +34,17 @@ export async function POST(request: Request) {
     );
   }
 
-  const { alertId } = parsed.data;
+  const { alertId, responseType, note } = parsed.data;
   const now = new Date();
 
   try {
+    const ackRecord = await saveAlertAcknowledgement({
+      alertId,
+      userId: auth.user.id,
+      responseType,
+      note,
+    });
+
     const existingRows = await prisma.notification.findMany({
       where: {
         userId: auth.user.id,
@@ -63,12 +75,14 @@ export async function POST(request: Request) {
         data: {
           userId: auth.user.id,
           title: "Community Alert Receipt Confirmed",
-          message: `Confirmed receipt of safety alert ${alertId}.`,
+          message: `Confirmed (${responseType}) for safety alert ${alertId}.`,
           type: "ALERT_ACKNOWLEDGEMENT",
           isRead: true,
           readAt: now,
           metadata: {
             alertId,
+            responseType,
+            ...(ackRecord.note ? { note: ackRecord.note } : {}),
             acknowledgedAt: now.toISOString(),
           },
         },
@@ -78,6 +92,8 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       alertId,
+      responseType: ackRecord.responseType,
+      ...(ackRecord.note ? { note: ackRecord.note } : {}),
       acknowledgedByUser: true,
       acknowledgedAtIso: now.toISOString(),
     });
