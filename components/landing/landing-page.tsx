@@ -429,9 +429,9 @@ export function LandingPage() {
         <section
           ref={videoHeroRef}
           aria-label="GajaSentinel introduction"
-          className="relative overflow-hidden border-b border-border/60 bg-[#0B150F] min-h-[100svh] flex items-center justify-center"
+          className="relative overflow-hidden border-b border-border/60 bg-[#13100C] min-h-[100svh] flex items-center justify-center"
         >
-          {/* Full-bleed background forest corridor video */}
+          {/* Full-bleed background elephant corridor video */}
           <video
             autoPlay
             loop
@@ -440,7 +440,7 @@ export function LandingPage() {
             preload="auto"
             poster="/images/odisha-corridor-hero.jpg"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_46%] opacity-85"
+            className="pointer-events-none absolute inset-0 h-full w-full transform-gpu object-cover object-[50%_42%] opacity-90 contrast-[1.08] saturate-[1.12] brightness-[0.92]"
           >
             <source
               src="/videos/odisha-corridor-opening.mp4"
@@ -448,33 +448,77 @@ export function LandingPage() {
             />
           </video>
 
-          {/* Subtle dark readability scrim */}
+          {/* Warm umber readability scrim + cinema edge vignette matched to golden-hour footage */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#09120D]/55 via-[#09120D]/25 to-[#09120D]/70"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#13100B]/55 via-[#13100B]/22 to-[#13100B]/74"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 74% 76% at 50% 48%, transparent 35%, rgba(16, 13, 9, 0.76) 100%)",
+            }}
           />
 
-          {/* Centered Editorial Title & Subtitle */}
+          {/* Fine organic film-grain layer to soften upscaled compression banding */}
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.04] mix-blend-overlay"
+          >
+            <filter id="gsVideoFilmGrain">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.82"
+                numOctaves="3"
+                stitchTiles="stitch"
+              />
+            </filter>
+            <rect width="100%" height="100%" filter="url(#gsVideoFilmGrain)" />
+          </svg>
+
+          {/* Centered Editorial Title First, Supporting Text Sequentially After */}
           <div className="relative z-10 mx-auto max-w-5xl px-6 py-16 text-center flex flex-col items-center gap-5">
-            <span className="gs-animate-fade-up inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#09120D]/65 px-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-[#E6EFE8] backdrop-blur-sm">
+            {/* Soft warm focus halo directly behind the project name */}
+            <div
+              aria-hidden="true"
+              className="gs-hero-spotlight pointer-events-none absolute inset-x-4 top-1/2 -z-10 h-44 -translate-y-1/2 rounded-full blur-2xl"
+              style={{
+                background:
+                  "radial-gradient(ellipse at center, rgba(16, 13, 9, 0.65) 0%, rgba(244, 207, 123, 0.14) 52%, transparent 78%)",
+              }}
+            />
+
+            {/* 2. Eyebrow appears after the project name finishes landing */}
+            <span
+              style={{ animationDelay: "1020ms" }}
+              className="gs-hero-fade-down inline-flex items-center gap-2.5 rounded-full border border-[#F4CF7B]/35 bg-[#15120D]/75 px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] text-[#FAF3E3] backdrop-blur-sm"
+            >
               <span
-                className="gs-pulse-dot h-2 w-2 rounded-full bg-[#68D391] text-[#68D391]"
+                className="gs-pulse-dot h-2 w-2 rounded-full bg-[#F4CF7B] text-[#F4CF7B]"
                 aria-hidden="true"
               />
               <span>Odisha Forest Corridor Network</span>
             </span>
 
+            {/* 1. Bold, highlighted project name enters FIRST */}
             <h1
               aria-label={SITE_CONFIG.officialName}
-              className="font-display text-4xl sm:text-6xl lg:text-[76px] font-bold uppercase tracking-[0.14em] text-white"
+              className="font-display text-4xl sm:text-6xl lg:text-[80px] font-extrabold uppercase tracking-[0.14em]"
             >
               <span className="sr-only">{SITE_CONFIG.officialName}</span>
-              <span aria-hidden="true" className="inline-flex flex-wrap justify-center">
+              <span
+                aria-hidden="true"
+                className="inline-flex flex-wrap justify-center rounded-2xl border border-[#F4CF7B]/20 bg-[#14110C]/40 px-5 py-2 sm:px-8 sm:py-2.5 backdrop-blur-[2px] shadow-[0_14px_44px_rgba(0,0,0,0.45)]"
+              >
                 {SITE_CONFIG.officialName.split("").map((char, idx) => (
                   <span
                     key={`${char}-${idx}`}
-                    style={{ animationDelay: `${120 + idx * 55}ms` }}
-                    className="gs-hero-char"
+                    style={{ animationDelay: `${80 + idx * 52}ms` }}
+                    className={`gs-hero-char ${
+                      idx < 4 ? "text-[#FFFDF7]" : "text-[#F4CF7B]"
+                    }`}
                   >
                     {char}
                   </span>
@@ -482,27 +526,30 @@ export function LandingPage() {
               </span>
             </h1>
 
+            {/* Expanding warm sunlit gold divider line */}
             <div
               aria-hidden="true"
-              className="gs-hero-rule-expand h-px w-48 sm:w-72"
+              className="gs-hero-rule-expand h-[2px] w-52 sm:w-80 rounded-full"
             />
 
+            {/* 3. Supporting tagline reveals after title & highlight bar */}
             <p
-              style={{ animationDelay: "520ms" }}
-              className="gs-animate-fade-up max-w-xl rounded-full bg-[#09120D]/50 px-5 py-1.5 text-[14px] sm:text-[16px] font-medium leading-relaxed text-white/95 backdrop-blur-[2px]"
+              style={{ animationDelay: "1260ms" }}
+              className="gs-animate-fade-up max-w-xl rounded-full border border-[#F4CF7B]/25 bg-[#15120D]/70 px-5 py-1.5 text-[14px] sm:text-[16px] font-medium leading-relaxed text-[#FFF8EA] backdrop-blur-sm"
             >
               Human&ndash;Elephant Conflict Intelligence &amp; Dynamic Forest
               Response
             </p>
 
+            {/* 4. Scroll cue appears last */}
             <a
               href="#overview"
-              style={{ animationDelay: "740ms" }}
-              className="gs-animate-fade-up group mt-2 inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#09120D]/70 px-5 py-2.5 text-[13px] font-semibold text-white backdrop-blur-sm transition-all duration-200 hover:bg-[#13261B]/85 hover:border-white/40"
+              style={{ animationDelay: "1480ms" }}
+              className="gs-animate-fade-up group mt-2 inline-flex items-center gap-2 rounded-xl border border-[#F4CF7B]/45 bg-[#15120D]/78 px-5 py-2.5 text-[13px] font-semibold text-[#FFF9EB] backdrop-blur-sm transition-all duration-200 hover:bg-[#251F15]/90 hover:border-[#F4CF7B]/80"
             >
               <span>Explore Command Overview</span>
               <ArrowDown
-                className="gs-scroll-hint h-4 w-4"
+                className="gs-scroll-hint h-4 w-4 text-[#F4CF7B]"
                 aria-hidden="true"
               />
             </a>
