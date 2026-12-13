@@ -85,7 +85,7 @@ export async function GET() {
       return auth.response;
     }
 
-    const [incidents, publishedNotifications] = await Promise.all([
+    const [incidents, publishedNotifications, userAckRows] = await Promise.all([
       prisma.incident.findMany({
         where: {
           status: {
@@ -125,7 +125,34 @@ export async function GET() {
           createdAt: true,
         },
       }),
+      prisma.notification.findMany({
+        where: {
+          userId: auth.user.id,
+          isRead: true,
+          type: { in: ["VILLAGE_SAFETY_ALERT", "ALERT_ACKNOWLEDGEMENT"] },
+        },
+        select: {
+          metadata: true,
+          readAt: true,
+          createdAt: true,
+        },
+        take: 100,
+      }),
     ]);
+
+    const acknowledgedMap = new Map<string, string>();
+    for (const ack of userAckRows) {
+      const meta =
+        ack.metadata && typeof ack.metadata === "object"
+          ? (ack.metadata as Record<string, unknown>)
+          : {};
+      if (typeof meta.alertId === "string" && meta.alertId.length > 0) {
+        acknowledgedMap.set(
+          meta.alertId,
+          (ack.readAt ?? ack.createdAt).toISOString(),
+        );
+      }
+    }
 
     const seenBroadcastIds = new Set<string>();
     const customAlerts = [];
@@ -164,6 +191,8 @@ export async function GET() {
         guidanceSteps,
         isActive: true,
         isDemo: false,
+        acknowledgedByUser: acknowledgedMap.has(alertKey),
+        acknowledgedAtIso: acknowledgedMap.get(alertKey),
       });
     }
 
@@ -185,6 +214,8 @@ export async function GET() {
         guidanceSteps: buildGuidanceSteps(severity),
         isActive: inc.status !== "RESOLVED" && inc.status !== "CLOSED",
         isDemo: false,
+        acknowledgedByUser: acknowledgedMap.has(inc.id),
+        acknowledgedAtIso: acknowledgedMap.get(inc.id),
       };
     });
 

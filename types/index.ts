@@ -40,6 +40,7 @@ export type {
   CapturedGpsCoordinates,
   SightingLocation,
   SightingImageEvidence,
+  SightingVideoEvidence,
   SightingVoiceEvidence,
   SightingEvidence,
   SightingDraft,

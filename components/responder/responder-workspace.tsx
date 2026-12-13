@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   History,
   LocateFixed,
   Navigation,
@@ -134,6 +136,14 @@ export function ResponderWorkspace({
   const [obstructionStatus, setObstructionStatus] = useState<string | null>(
     null,
   );
+
+  // Field observation upload state
+  const [obsAssignmentId, setObsAssignmentId] = useState("");
+  const [obsNote, setObsNote] = useState("");
+  const [obsCount, setObsCount] = useState("");
+  const [obsTag, setObsTag] = useState("HERD_CONFIRMED");
+  const [obsPhoto, setObsPhoto] = useState<File | null>(null);
+  const [obsStatus, setObsStatus] = useState<string | null>(null);
 
   const watchIdRef = useRef<number | null>(null);
   const lastWatchSentRef = useRef<number>(0);
@@ -902,6 +912,18 @@ export function ResponderWorkspace({
                         Complete Field Response
                       </button>
                     ) : null}
+
+                    {assignment.incident ? (
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${assignment.incident.latitude},${assignment.incident.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="gs-btn-secondary inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open Navigation
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -960,6 +982,139 @@ export function ResponderWorkspace({
               <span className="text-[12px] text-text-secondary">
                 {obstructionStatus}
               </span>
+            ) : null}
+          </div>
+        </SurfaceCard>
+      ) : null}
+
+      {section !== "history" && activeAssignments.length > 0 ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Camera className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Upload Field Observation
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <label className="text-[12px] text-text-secondary">
+              Assignment
+              <select
+                value={obsAssignmentId || activeAssignments[0]?.id || ""}
+                onChange={(e) => setObsAssignmentId(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[12px] text-foreground"
+              >
+                {activeAssignments.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.incident?.title ?? a.incidentId}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-[12px] text-text-secondary">
+              Observation Tag
+              <select
+                value={obsTag}
+                onChange={(e) => setObsTag(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[12px] text-foreground"
+              >
+                <option value="HERD_CONFIRMED">Herd Confirmed</option>
+                <option value="DIRECTION_SHIFT">Direction Shift</option>
+                <option value="SAFE_CORRIDOR">Safe Passage Guided</option>
+                <option value="PERIMETER_CLEAR">Perimeter Clear</option>
+              </select>
+            </label>
+
+            <label className="text-[12px] text-text-secondary">
+              Observed Elephants (opt.)
+              <input
+                type="number"
+                min={0}
+                max={500}
+                placeholder="e.g. 6"
+                value={obsCount}
+                onChange={(e) => setObsCount(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
+              />
+            </label>
+
+            <label className="text-[12px] text-text-secondary">
+              Field Photo (opt.)
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setObsPhoto(e.target.files?.[0] ?? null)}
+                className="mt-1.5 block w-full text-[11px] text-text-secondary"
+              />
+            </label>
+          </div>
+
+          <label className="block text-[12px] text-text-secondary">
+            Field Observation Note
+            <input
+              type="text"
+              placeholder="e.g., 5 adult elephants moving east toward forest buffer, villagers alerted."
+              value={obsNote}
+              onChange={(e) => setObsNote(e.target.value)}
+              className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-3 text-[13px] text-foreground"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busyActionId === "observation" || isDemo}
+              onClick={async () => {
+                const targetId = obsAssignmentId || activeAssignments[0]?.id;
+                if (!targetId || obsNote.trim().length < 5) {
+                  setObsStatus("Enter at least 5 characters in the observation note.");
+                  return;
+                }
+                setBusyActionId("observation");
+                setObsStatus(null);
+                try {
+                  const form = new FormData();
+                  form.append("observationNote", obsNote.trim());
+                  form.append("conditionTag", obsTag);
+                  if (obsCount.trim()) {
+                    form.append("observedElephantCount", obsCount.trim());
+                  }
+                  if (obsPhoto) {
+                    form.append("file", obsPhoto);
+                  }
+                  const res = await fetch(
+                    API_ENDPOINTS.assignments.observations(targetId),
+                    {
+                      method: "POST",
+                      credentials: "include",
+                      body: form,
+                    },
+                  );
+                  const data = (await res.json().catch(() => null)) as {
+                    success?: boolean;
+                    message?: string;
+                  } | null;
+                  if (res.ok && data?.success) {
+                    setObsStatus("Field observation uploaded and broadcast to command.");
+                    setObsNote("");
+                    setObsCount("");
+                    setObsPhoto(null);
+                  } else {
+                    setObsStatus(data?.message ?? "Failed to upload observation.");
+                  }
+                } finally {
+                  setBusyActionId(null);
+                }
+              }}
+              className="gs-btn-primary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12px] font-medium disabled:opacity-60"
+            >
+              {busyActionId === "observation"
+                ? "Uploading..."
+                : "Upload Field Observation"}
+            </button>
+            {obsStatus ? (
+              <span className="text-[12px] text-text-secondary">{obsStatus}</span>
             ) : null}
           </div>
         </SurfaceCard>

@@ -16,6 +16,7 @@ export const API_ENDPOINTS = {
   },
   alerts: {
     list: "/api/v1/alerts",
+    acknowledge: "/api/v1/alerts/acknowledge",
   },
   incidents: {
     list: "/api/v1/incidents",
@@ -31,6 +32,8 @@ export const API_ENDPOINTS = {
     byId: (assignmentId: string) => `/api/v1/assignments/${assignmentId}`,
     status: (assignmentId: string) =>
       `/api/v1/assignments/${assignmentId}/status`,
+    observations: (assignmentId: string) =>
+      `/api/v1/assignments/${assignmentId}/observations`,
   },
   responders: {
     list: "/api/v1/responders",
@@ -56,12 +59,16 @@ export const API_ENDPOINTS = {
     correlations: "/api/v1/ai/correlations",
     sightingImage: "/api/v1/ai/sightings/image",
     sightingVoice: "/api/v1/ai/sightings/voice",
+    sightingVideo: "/api/v1/ai/sightings/video",
   },
   geo: {
     snapshot: "/api/v1/geo/snapshot",
   },
   admin: {
     users: "/api/v1/admin/users",
+    overview: "/api/v1/admin/overview",
+    areas: "/api/v1/admin/areas",
+    settings: "/api/v1/admin/settings",
   },
   intelligence: {
     corridors: "/api/v1/intelligence/corridors",

@@ -11,13 +11,30 @@ import { SafetyAlertCard } from "./safety-alert-card";
 import { SafetyGuidelinesPanel } from "./safety-guidelines-panel";
 
 export function SafetyAlertsView() {
-  const { alerts, loading, error, isDemoData, refreshData } = useCitizen();
+  const {
+    alerts,
+    loading,
+    error,
+    isDemoData,
+    refreshData,
+    confirmAlertReceived,
+  } = useCitizen();
   const { locale } = useLocale();
   const messages = getCitizenMessages(locale);
 
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(
     alerts[0]?.id ?? null,
   );
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
+  const handleConfirmAlert = async (alertId: string) => {
+    setConfirmingId(alertId);
+    try {
+      await confirmAlertReceived(alertId);
+    } finally {
+      setConfirmingId(null);
+    }
+  };
 
   const activeAlerts = alerts.filter((alert) => alert.isActive);
   const previousAlerts = alerts.filter((alert) => !alert.isActive);
@@ -125,6 +142,8 @@ export function SafetyAlertsView() {
                       : messages.dashboard.viewDetails
                   }
                   onViewDetails={toggleExpand}
+                  onConfirmReceived={handleConfirmAlert}
+                  confirming={confirmingId === alert.id}
                 />
               );
             })}
@@ -163,6 +182,8 @@ export function SafetyAlertsView() {
                       : messages.dashboard.viewDetails
                   }
                   onViewDetails={toggleExpand}
+                  onConfirmReceived={handleConfirmAlert}
+                  confirming={confirmingId === alert.id}
                 />
               );
             })}

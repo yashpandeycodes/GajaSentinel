@@ -7,26 +7,33 @@ import {
   ImagePlus,
   RefreshCw,
   Trash2,
+  Video,
 } from "lucide-react";
 import type { CitizenMessages } from "@/lib/i18n/citizen-messages";
-import { validateImageFile } from "@/lib/citizen/validation";
-import type { SightingImageEvidence } from "@/types";
+import { validateImageFile, validateVideoFile } from "@/lib/citizen/validation";
+import type { SightingImageEvidence, SightingVideoEvidence } from "@/types";
 
 interface EvidenceUploaderProps {
   image?: SightingImageEvidence;
+  video?: SightingVideoEvidence;
   messages: CitizenMessages;
   onSelectImage: (image: SightingImageEvidence | undefined) => void;
+  onSelectVideo?: (video: SightingVideoEvidence | undefined) => void;
 }
 
 export function EvidenceUploader({
   image,
+  video,
   messages,
   onSelectImage,
+  onSelectVideo,
 }: EvidenceUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [videoError, setVideoError] = useState<string | null>(null);
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
@@ -206,6 +213,94 @@ export function EvidenceUploader({
           {uploadError}
         </p>
       )}
+
+      {onSelectVideo ? (
+        <div className="border-t border-border-subtle pt-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-[14px] font-semibold text-foreground">
+                Short Video Clip (Optional)
+              </h4>
+              <p className="text-[12px] text-text-muted">
+                MP4, WebM, or MOV up to 25 MB (only record from a safe distance).
+              </p>
+            </div>
+
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                const err = validateVideoFile(file);
+                if (err) {
+                  setVideoError(err);
+                  return;
+                }
+                setVideoError(null);
+                if (video?.previewUrl) {
+                  URL.revokeObjectURL(video.previewUrl);
+                }
+                onSelectVideo({
+                  file,
+                  previewUrl: URL.createObjectURL(file),
+                  fileName: file.name,
+                  fileSizeBytes: file.size,
+                  mimeType: file.type,
+                });
+              }}
+              className="sr-only"
+              aria-label="Select sighting video clip"
+            />
+
+            {!video ? (
+              <button
+                type="button"
+                onClick={() => videoInputRef.current?.click()}
+                className="gs-btn-secondary inline-flex min-h-9 items-center gap-2 rounded-xl px-3.5 py-1.5 text-[12px] font-medium"
+              >
+                <Video className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Attach Video Clip</span>
+              </button>
+            ) : null}
+          </div>
+
+          {video ? (
+            <div className="gs-surface-soft rounded-2xl p-3 space-y-2">
+              <video
+                controls
+                src={video.previewUrl}
+                className="max-h-52 w-full rounded-xl bg-black/80"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <span className="truncate font-medium text-foreground">
+                  {video.fileName} ({formatFileSize(video.fileSizeBytes)})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoError(null);
+                    URL.revokeObjectURL(video.previewUrl);
+                    onSelectVideo(undefined);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#ECCACA] bg-[#F9EAEA] px-2.5 py-1 text-[12px] font-medium text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Remove Video</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {videoError && (
+            <p role="alert" className="text-[12px] font-medium text-danger">
+              {videoError}
+            </p>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Edit3, MapPin, Mic, Image as ImageIcon } from "lucide-react";
+import { Edit3, MapPin, Mic, Image as ImageIcon, Video } from "lucide-react";
 import type { CitizenMessages } from "@/lib/i18n/citizen-messages";
 import type { SightingDraft } from "@/types";
 
@@ -147,6 +147,23 @@ export function ReportReview({
             )}
           </div>
         </div>
+
+        {draft.evidence.video ? (
+          <div className="border-t border-border-subtle pt-3 space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-text-secondary">
+              <Video className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Video Clip</span>
+            </div>
+            <video
+              controls
+              src={draft.evidence.video.previewUrl}
+              className="max-h-40 w-full rounded-xl bg-black/80"
+            />
+            <p className="text-[11px] text-text-muted truncate">
+              {draft.evidence.video.fileName}
+            </p>
+          </div>
+        ) : null}
       </div>
 
       {/* Location Review */}
