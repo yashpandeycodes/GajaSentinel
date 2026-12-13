@@ -68,6 +68,11 @@ export function AdminAreasView() {
   const [selectedEntity, setSelectedEntity] =
     useState<SelectedMapEntity>(null);
   const [zoom, setZoom] = useState(1);
+  const [resetTarget, setResetTarget] = useState<{
+    lat: number;
+    lng: number;
+    zoom: number;
+  } | null>(null);
 
   const [adminDivisions, setAdminDivisions] = useState<
     Array<{ id: string; name: string; district: string }>
@@ -455,6 +460,7 @@ export function AdminAreasView() {
                     setZoom(1);
                     setSelectedEntity(null);
                     setSelectedAreaId(null);
+                    setResetTarget({ lat: 20.65, lng: 85.15, zoom: 8 });
                   }}
                   className="gs-btn-secondary inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12px] font-medium"
                 >
@@ -530,7 +536,7 @@ export function AdminAreasView() {
                         lng: focusCoord.longitude,
                         zoom: zoom > 1 ? 11 : 9,
                       }
-                    : null
+                    : resetTarget
                 }
               />
 
