@@ -37,7 +37,7 @@ function formatLocalDateTime(iso: string): string {
 
 export function CitizenDashboard() {
   const { session } = useAuth();
-  const { reports, alerts, isDemoData } = useCitizen();
+  const { reports, alerts, isDemoData, confirmAlertReceived } = useCitizen();
   const { locale } = useLocale();
   const messages = getCitizenMessages(locale);
 
@@ -343,6 +343,9 @@ export function CitizenDashboard() {
                     prev === clicked.id ? null : clicked.id,
                   )
                 }
+                onConfirmReceived={async (id) => {
+                  await confirmAlertReceived(id);
+                }}
               />
             );
           })}

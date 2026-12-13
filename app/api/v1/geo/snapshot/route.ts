@@ -1,6 +1,7 @@
 import { SignJWT } from "jose";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/authorization";
+import { queryDirectPostgisSnapshot } from "@/lib/geo/postgis-bridge";
 import { prisma } from "@/lib/prisma";
 
 const DEFAULT_DIVISION_ID = "Odisha Forest Division";
@@ -148,6 +149,13 @@ export async function GET(request: Request) {
       }
     }
 
+    const directPostgis =
+      realtimeSnapshot &&
+      ((realtimeSnapshot.geofences?.length ?? 0) > 0 ||
+        (realtimeSnapshot.villages?.length ?? 0) > 0)
+        ? null
+        : await queryDirectPostgisSnapshot(divisionId);
+
     return NextResponse.json(
       {
         success: true,
@@ -155,9 +163,18 @@ export async function GET(request: Request) {
         realtimeConnected: Boolean(realtimeSnapshot),
         incidents,
         responders,
-        geofences: realtimeSnapshot?.geofences ?? [],
-        villages: realtimeSnapshot?.villages ?? [],
-        clusters: realtimeSnapshot?.clusters ?? [],
+        geofences:
+          realtimeSnapshot?.geofences && realtimeSnapshot.geofences.length > 0
+            ? realtimeSnapshot.geofences
+            : (directPostgis?.geofences ?? []),
+        villages:
+          realtimeSnapshot?.villages && realtimeSnapshot.villages.length > 0
+            ? realtimeSnapshot.villages
+            : (directPostgis?.villages ?? []),
+        clusters:
+          realtimeSnapshot?.clusters && realtimeSnapshot.clusters.length > 0
+            ? realtimeSnapshot.clusters
+            : (directPostgis?.clusters ?? []),
         candidates: realtimeCandidates,
         timestamp: new Date().toISOString(),
       },

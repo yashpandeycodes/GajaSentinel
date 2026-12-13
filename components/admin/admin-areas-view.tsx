@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
   Compass,
-  Info,
   Layers,
   MapPin,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
@@ -71,6 +71,37 @@ export function AdminAreasView() {
     useState<SelectedMapEntity>(null);
   const [zoom, setZoom] = useState(1);
 
+  const [adminDivisions, setAdminDivisions] = useState<
+    Array<{ id: string; name: string; district: string }>
+  >([]);
+  const [adminGeofences, setAdminGeofences] = useState<
+    Array<{
+      id: string;
+      name: string;
+      divisionId: string;
+      zoneType: string;
+      radiusMeters: number | null;
+      isActive: boolean;
+    }>
+  >([]);
+  const [govMode, setGovMode] = useState<"geofence" | "division">("geofence");
+  const [divName, setDivName] = useState("");
+  const [divDistrict, setDivDistrict] = useState("Mayurbhanj");
+  const [gfName, setGfName] = useState("");
+  const [gfDivision, setGfDivision] = useState("Odisha Forest Division");
+  const [gfZoneType, setGfZoneType] = useState<
+    | "village_buffer"
+    | "elephant_corridor"
+    | "incident_perimeter"
+    | "restricted_forest"
+    | "alert_zone"
+  >("alert_zone");
+  const [gfLat, setGfLat] = useState("20.8400");
+  const [gfLng, setGfLng] = useState("85.1100");
+  const [gfRadius, setGfRadius] = useState("5000");
+  const [savingArea, setSavingArea] = useState(false);
+  const [areaFeedback, setAreaFeedback] = useState<string | null>(null);
+
   const effectiveSnapshot = isDemo ? null : snapshot;
   const effectiveUsers = useMemo(
     () => (isDemo ? [] : adminUsers),
@@ -111,9 +142,32 @@ export function AdminAreasView() {
           message?: string;
         } | null,
       })),
+      fetch(API_ENDPOINTS.admin.areas, {
+        credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
+      }).then(async (res) => ({
+        ok: res.ok,
+        status: res.status,
+        data: (await res.json().catch(() => null)) as {
+          divisions?: Array<{ id: string; name: string; district: string }>;
+          geofences?: Array<{
+            id: string;
+            name: string;
+            divisionId: string;
+            zoneType: string;
+            radiusMeters: number | null;
+            isActive: boolean;
+          }>;
+        } | null,
+      })),
     ])
-      .then(([snapRes, usersRes]) => {
+      .then(([snapRes, usersRes, areasRes]) => {
         if (!active) return;
+        if (areasRes.ok && areasRes.data) {
+          setAdminDivisions(areasRes.data.divisions ?? []);
+          setAdminGeofences(areasRes.data.geofences ?? []);
+        }
 
         if (snapRes.ok && snapRes.data?.success) {
           setSnapshot(snapRes.data);
@@ -558,26 +612,254 @@ export function AdminAreasView() {
             )}
           </SurfaceCard>
 
-          <SurfaceCard elevation="soft" padding="md" className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Info className="h-4 w-4 text-primary" aria-hidden="true" />
-              <h2 className="text-[14px] font-semibold text-foreground">
-                Area Governance Capabilities (Read-Only)
-              </h2>
+          <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Plus className="h-4 w-4 text-primary" aria-hidden="true" />
+                <h2 className="text-[14px] font-semibold text-foreground">
+                  Manage Divisions &amp; PostGIS Geofences
+                </h2>
+              </div>
+              <div className="gs-surface-recessed inline-flex rounded-lg p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setGovMode("geofence")}
+                  className={`rounded-md px-2 py-1 font-medium ${
+                    govMode === "geofence"
+                      ? "bg-surface text-foreground shadow-sm"
+                      : "text-text-secondary"
+                  }`}
+                >
+                  Geofence Zone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGovMode("division")}
+                  className={`rounded-md px-2 py-1 font-medium ${
+                    govMode === "division"
+                      ? "bg-surface text-foreground shadow-sm"
+                      : "text-text-secondary"
+                  }`}
+                >
+                  Forest Division
+                </button>
+              </div>
             </div>
-            <p className="text-[12px] text-text-secondary leading-relaxed">
-              This view displays live geographic data from{" "}
-              <code className="font-mono text-foreground">
-                /api/v1/geo/snapshot
-              </code>{" "}
-              and{" "}
-              <code className="font-mono text-foreground">
-                /api/v1/admin/users
-              </code>
-              . Creating, renaming, or archiving divisions and PostGIS geofences
-              is disabled until corresponding admin write endpoints are exposed
-              by the backend.
-            </p>
+
+            {govMode === "division" ? (
+              <form
+                onSubmit={async (event: FormEvent) => {
+                  event.preventDefault();
+                  if (isDemo) return;
+                  setSavingArea(true);
+                  setAreaFeedback(null);
+                  try {
+                    const res = await fetch(API_ENDPOINTS.admin.areas, {
+                      method: "POST",
+                      credentials: "include",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({
+                        kind: "division",
+                        name: divName,
+                        district: divDistrict,
+                      }),
+                    });
+                    const data = (await res.json().catch(() => null)) as {
+                      success?: boolean;
+                      message?: string;
+                    } | null;
+                    setAreaFeedback(data?.message ?? "Division request finished.");
+                    if (res.ok && data?.success) {
+                      setDivName("");
+                      triggerReload();
+                    }
+                  } finally {
+                    setSavingArea(false);
+                  }
+                }}
+                className="space-y-2.5"
+              >
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="Division name (e.g. Similipal North)"
+                    value={divName}
+                    onChange={(e) => setDivName(e.target.value)}
+                    className="gs-surface-recessed h-9 rounded-xl px-3 text-[12px] text-foreground"
+                  />
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="District (e.g. Mayurbhanj)"
+                    value={divDistrict}
+                    onChange={(e) => setDivDistrict(e.target.value)}
+                    className="gs-surface-recessed h-9 rounded-xl px-3 text-[12px] text-foreground"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingArea || isDemo}
+                  className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
+                >
+                  {savingArea ? "Saving..." : "Save Forest Division"}
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (event: FormEvent) => {
+                  event.preventDefault();
+                  if (isDemo) return;
+                  setSavingArea(true);
+                  setAreaFeedback(null);
+                  try {
+                    const res = await fetch(API_ENDPOINTS.admin.areas, {
+                      method: "POST",
+                      credentials: "include",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({
+                        kind: "geofence",
+                        name: gfName,
+                        divisionId: gfDivision,
+                        zoneType: gfZoneType,
+                        latitude: Number(gfLat),
+                        longitude: Number(gfLng),
+                        radiusMeters: Number(gfRadius),
+                      }),
+                    });
+                    const data = (await res.json().catch(() => null)) as {
+                      success?: boolean;
+                      message?: string;
+                    } | null;
+                    setAreaFeedback(data?.message ?? "Geofence request finished.");
+                    if (res.ok && data?.success) {
+                      setGfName("");
+                      triggerReload();
+                    }
+                  } finally {
+                    setSavingArea(false);
+                  }
+                }}
+                className="space-y-2.5"
+              >
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="Zone name (e.g. Salbari Corridor)"
+                    value={gfName}
+                    onChange={(e) => setGfName(e.target.value)}
+                    className="gs-surface-recessed h-9 rounded-xl px-3 text-[12px] text-foreground"
+                  />
+                  <select
+                    value={gfZoneType}
+                    onChange={(e) =>
+                      setGfZoneType(e.target.value as typeof gfZoneType)
+                    }
+                    className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+                  >
+                    <option value="alert_zone">Alert Zone</option>
+                    <option value="village_buffer">Village Buffer</option>
+                    <option value="elephant_corridor">Elephant Corridor</option>
+                    <option value="restricted_forest">Restricted Forest</option>
+                    <option value="incident_perimeter">Incident Perimeter</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <input
+                    type="text"
+                    required
+                    value={gfDivision}
+                    onChange={(e) => setGfDivision(e.target.value)}
+                    placeholder="Division"
+                    className="gs-surface-recessed col-span-2 h-8 rounded-xl px-2.5 text-[12px] text-foreground sm:col-span-1"
+                  />
+                  <input
+                    type="number"
+                    step="0.0001"
+                    required
+                    value={gfLat}
+                    onChange={(e) => setGfLat(e.target.value)}
+                    placeholder="Lat"
+                    className="gs-surface-recessed h-8 rounded-xl px-2.5 text-[12px] text-foreground"
+                  />
+                  <input
+                    type="number"
+                    step="0.0001"
+                    required
+                    value={gfLng}
+                    onChange={(e) => setGfLng(e.target.value)}
+                    placeholder="Lng"
+                    className="gs-surface-recessed h-8 rounded-xl px-2.5 text-[12px] text-foreground"
+                  />
+                  <input
+                    type="number"
+                    min={100}
+                    max={100000}
+                    required
+                    value={gfRadius}
+                    onChange={(e) => setGfRadius(e.target.value)}
+                    placeholder="Radius (m)"
+                    className="gs-surface-recessed h-8 rounded-xl px-2.5 text-[12px] text-foreground"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingArea || isDemo}
+                  className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
+                >
+                  {savingArea ? "Creating..." : "Create PostGIS Geofence"}
+                </button>
+              </form>
+            )}
+
+            {areaFeedback ? (
+              <p className="text-[12px] text-primary">{areaFeedback}</p>
+            ) : null}
+
+            {adminDivisions.length > 0 || adminGeofences.length > 0 ? (
+              <div className="space-y-1.5 border-t border-border pt-2 text-[11px]">
+                <p className="font-medium text-text-secondary">
+                  Divisions ({adminDivisions.length}) · PostGIS Geofences (
+                  {adminGeofences.length})
+                </p>
+                <div className="max-h-32 space-y-1 overflow-y-auto pr-1">
+                  {adminGeofences.slice(0, 6).map((gf) => (
+                    <div
+                      key={gf.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-surface-secondary/50 px-2.5 py-1.5"
+                    >
+                      <span className="truncate font-medium text-foreground">
+                        {gf.name} ({gf.radiusMeters ?? 0}m)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isDemo}
+                        onClick={async () => {
+                          await fetch(API_ENDPOINTS.admin.areas, {
+                            method: "PATCH",
+                            credentials: "include",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({
+                              kind: "geofence_status",
+                              geofenceId: gf.id,
+                              isActive: !gf.isActive,
+                            }),
+                          });
+                          triggerReload();
+                        }}
+                        className="gs-btn-secondary shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium"
+                      >
+                        {gf.isActive ? "Active · Pause" : "Paused · Enable"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </SurfaceCard>
         </div>
       </div>

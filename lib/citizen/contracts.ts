@@ -53,4 +53,7 @@ export interface CitizenReportingAdapter {
     user: AuthenticatedUser,
   ): Promise<CitizenServiceResult<SubmissionResult>>;
   listSafetyAlerts(): Promise<CitizenServiceResult<readonly SafetyAlert[]>>;
+  confirmAlertReceived?(
+    alertId: string,
+  ): Promise<CitizenServiceResult<{ alertId: string; acknowledgedAtIso: string }>>;
 }

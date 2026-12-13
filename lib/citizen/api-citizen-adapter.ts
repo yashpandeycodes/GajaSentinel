@@ -28,6 +28,7 @@ interface BackendReportRow {
   district?: string | null;
   elephantCount?: number | null;
   imageUrl?: string | null;
+  videoUrl?: string | null;
   audioUrl?: string | null;
   status: string;
   observedAt: string;
@@ -123,6 +124,7 @@ function mapBackendReport(row: BackendReportRow): SightingReport {
     movementDirection: "UNKNOWN",
     description: row.description,
     hasPhotoEvidence: Boolean(row.imageUrl),
+    hasVideoEvidence: Boolean(row.videoUrl),
     hasVoiceEvidence: Boolean(row.audioUrl),
     submissionStatus: "SUBMITTED",
     verificationStatus: mappedStatuses.verificationStatus,
@@ -299,6 +301,27 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
         }
       }
 
+      if (draft.evidence.video) {
+        try {
+          const videoForm = new FormData();
+          videoForm.append("file", draft.evidence.video.file);
+          videoForm.append("reportId", payload.report.id);
+
+          const vidRes = await fetch(buildApiUrl(API_ENDPOINTS.ai.sightingVideo), {
+            method: "POST",
+            credentials: "include",
+            body: videoForm,
+          });
+          mediaNotes.push(
+            vidRes.ok
+              ? "Video clip uploaded for officer review"
+              : "Video clip upload skipped (check size/format)",
+          );
+        } catch {
+          mediaNotes.push("Video upload skipped due to network interruption");
+        }
+      }
+
       if (draft.evidence.audio) {
         try {
           const audioForm = new FormData();
@@ -400,6 +423,55 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
         error: {
           code: "NETWORK_ERROR",
           message: "Unable to reach the safety alerts service.",
+        },
+      };
+    }
+  }
+
+  public async confirmAlertReceived(
+    alertId: string,
+  ): Promise<CitizenServiceResult<{ alertId: string; acknowledgedAtIso: string }>> {
+    try {
+      const response = await fetch(
+        buildApiUrl(API_ENDPOINTS.alerts.acknowledge),
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ alertId }),
+        },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+        alertId?: string;
+        acknowledgedAtIso?: string;
+      } | null;
+
+      if (!response.ok || !payload?.success) {
+        return {
+          ok: false,
+          error: {
+            code: response.status === 401 ? "UNAUTHENTICATED" : "NETWORK_ERROR",
+            message: payload?.message ?? "Failed to confirm alert receipt.",
+          },
+        };
+      }
+
+      return {
+        ok: true,
+        data: {
+          alertId: payload.alertId ?? alertId,
+          acknowledgedAtIso:
+            payload.acknowledgedAtIso ?? new Date().toISOString(),
+        },
+      };
+    } catch {
+      return {
+        ok: false,
+        error: {
+          code: "NETWORK_ERROR",
+          message: "Unable to reach alert confirmation service.",
         },
       };
     }

@@ -58,18 +58,26 @@ export function SightingReportForm() {
   );
 
   // Track active object URLs so they are always revoked when unmounting
-  const activeUrlsRef = useRef<{ image?: string; audio?: string }>({});
+  const activeUrlsRef = useRef<{ image?: string; video?: string; audio?: string }>({});
   useEffect(() => {
     activeUrlsRef.current = {
       image: draft.evidence.image?.previewUrl,
+      video: draft.evidence.video?.previewUrl,
       audio: draft.evidence.audio?.previewUrl,
     };
-  }, [draft.evidence.image?.previewUrl, draft.evidence.audio?.previewUrl]);
+  }, [
+    draft.evidence.image?.previewUrl,
+    draft.evidence.video?.previewUrl,
+    draft.evidence.audio?.previewUrl,
+  ]);
 
   useEffect(() => {
     return () => {
       if (activeUrlsRef.current.image) {
         URL.revokeObjectURL(activeUrlsRef.current.image);
+      }
+      if (activeUrlsRef.current.video) {
+        URL.revokeObjectURL(activeUrlsRef.current.video);
       }
       if (activeUrlsRef.current.audio) {
         URL.revokeObjectURL(activeUrlsRef.current.audio);
@@ -229,11 +237,18 @@ export function SightingReportForm() {
 
               <EvidenceUploader
                 image={draft.evidence.image}
+                video={draft.evidence.video}
                 messages={messages}
                 onSelectImage={(image) =>
                   setDraft((prev) => ({
                     ...prev,
                     evidence: { ...prev.evidence, image },
+                  }))
+                }
+                onSelectVideo={(video) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    evidence: { ...prev.evidence, video },
                   }))
                 }
               />
