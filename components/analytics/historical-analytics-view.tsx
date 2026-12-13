@@ -186,7 +186,7 @@ export function HistoricalAnalyticsView({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <SectionHeader
           title={`${scopeLabel} · Historical Intelligence & Conflict Hotspot Analytics`}
-          subtitle="PostGIS hotspot density, seasonal patterns, patrol response times, and statistical risk outlook derived from PostgreSQL history."
+          subtitle="Track conflict density hotspots, seasonal trends, patrol response times, and advisory risk patterns across Odisha."
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -286,7 +286,7 @@ export function HistoricalAnalyticsView({
                 <h2 className="text-[15px] font-semibold text-foreground">
                   Monthly Incident & Sighting Frequency
                 </h2>
-                <StatusBadge tone="info">PostgreSQL</StatusBadge>
+                <StatusBadge tone="info">Historical Records</StatusBadge>
               </div>
               {data.monthlyTrends.length === 0 ? (
                 <p className="text-[13px] text-text-muted">
@@ -444,7 +444,7 @@ export function HistoricalAnalyticsView({
                 <div className="border-t border-border pt-3 space-y-1.5">
                   <p className="text-[12px] font-semibold text-warning flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    Frequently Obstructed Patrol Routes (PostGIS)
+                    Frequently Obstructed Patrol Routes
                   </p>
                   {data.obstructedRoutes.map((obs) => (
                     <p key={obs.divisionId} className="text-[12px] text-text-secondary">

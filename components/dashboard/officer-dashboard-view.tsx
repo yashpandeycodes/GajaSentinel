@@ -462,7 +462,7 @@ export function OfficerDashboardView() {
         windowLabel: "Live status",
         confidenceLabel: "Monitored",
         summary:
-          "No active high-risk corridor alerts reported in Supabase. Verified incidents and AI Commander signals appear here automatically.",
+          "No active high-risk corridor alerts reported right now. Verified incidents and AI advisories appear here automatically.",
         riskLevel: "moderate",
       },
     ];
@@ -493,7 +493,9 @@ export function OfficerDashboardView() {
               tone={realtime.socketState === "connected" ? "success" : "info"}
               showDot
             >
-              Live Operations · {realtime.socketState}
+              {realtime.socketState === "connected"
+                ? "Live Operations"
+                : `Status: ${realtime.socketState}`}
             </StatusBadge>
           )}
           <button
@@ -547,8 +549,8 @@ export function OfficerDashboardView() {
           }
           subtitle={
             isDemoData
-              ? "Schematic cartographic preview · Demo data"
-              : `Live Supabase & Socket.IO sector view (${realtime.socketState}) · Open Live Map for full PostGIS grid`
+              ? "Sample division map preview · Demo mode"
+              : "Live division overview · Click Open Live Map for full layers, zones, and filters"
           }
         />
         <ActivityFeed events={activityFeedEvents} />

@@ -166,7 +166,7 @@ export function OfficerLiveMapView() {
         setSnapshotError(
           err instanceof Error
             ? err.message
-            : "Unable to reach /api/v1/geo/snapshot.",
+            : "Unable to refresh map data right now.",
         );
       })
       .finally(() => {
@@ -713,29 +713,28 @@ export function OfficerLiveMapView() {
             Division Operations Map
           </h1>
           <p className="mt-1 text-[13px] text-text-secondary">
-            PostGIS spatial snapshot, settlement proximity, active responder
-            telemetry, and synchronized incident queue.
+            Click any marker or zone for details, toggle map layers below, or verify and dispatch directly from this view.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isDemoData ? (
-            <SampleDataNotice label="Demo Mode · Sample map coordinates (live telemetry off)" />
+            <SampleDataNotice label="Demo Mode · Sample map view" />
           ) : realtime.socketState === "connected" ? (
             <StatusBadge tone="success" showDot>
-              Socket.IO Connected
+              Live Map Active
             </StatusBadge>
           ) : realtime.socketState === "degraded" ? (
             <StatusBadge tone="warning" showDot>
-              Stream degraded / reconnecting
+              Reconnecting...
             </StatusBadge>
           ) : realtime.socketState === "offline" ? (
             <StatusBadge tone="critical" showDot>
-              Stream offline
+              Live updates paused
             </StatusBadge>
           ) : (
             <StatusBadge tone="neutral" showDot>
-              Stream standby
+              Standby
             </StatusBadge>
           )}
 

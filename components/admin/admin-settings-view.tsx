@@ -190,7 +190,7 @@ export function AdminSettingsView() {
       } | null;
       if (res.ok && data?.settings) {
         setSettings(data.settings);
-        setSettingsMessage("Operational policy overrides saved to PostgreSQL.");
+        setSettingsMessage("Operational policy settings saved.");
       } else {
         setSettingsMessage(data?.message ?? "Failed to save settings.");
       }
@@ -245,9 +245,7 @@ export function AdminSettingsView() {
             System Settings &amp; Health
           </h1>
           <p className="mt-1.5 text-[14px] text-text-secondary max-w-2xl">
-            Configure operational thresholds, broadcast system-wide safety
-            alerts, and inspect live health across Supabase, Redis, PostGIS, and
-            Gemini AI Commander.
+            Configure operational alert thresholds, broadcast division-wide safety notices, and inspect live system health.
           </p>
         </div>
 
@@ -262,7 +260,7 @@ export function AdminSettingsView() {
       </header>
 
       {isDemo && (
-        <SampleDataNotice label="Demo Mode · Saving operational settings (/api/v1/admin/settings) and broadcasting system alerts require an authenticated backend Admin session." />
+        <SampleDataNotice label="Demo Mode · Saving settings and sending live alerts require a signed-in Admin session." />
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -271,7 +269,7 @@ export function AdminSettingsView() {
             <div className="flex items-center gap-2">
               <Database className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="text-[14px] font-semibold text-foreground">
-                Next.js + Supabase DB
+                Primary Database
               </span>
             </div>
             <StatusBadge
@@ -281,7 +279,7 @@ export function AdminSettingsView() {
             </StatusBadge>
           </div>
           <p className="text-[12px] text-text-secondary">
-            Service: {health.apiHealth?.service ?? "GAJASENTINEL Backend"}
+            Core incident, user, and dispatch records
           </p>
           {health.apiHealth?.timestamp ? (
             <p className="text-[11px] text-text-muted">
@@ -295,7 +293,7 @@ export function AdminSettingsView() {
             <div className="flex items-center gap-2">
               <Radio className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="text-[14px] font-semibold text-foreground">
-                Member 3 Realtime &amp; Geo
+                Live Map &amp; Alerts Service
               </span>
             </div>
             <StatusBadge
@@ -311,11 +309,11 @@ export function AdminSettingsView() {
             </StatusBadge>
           </div>
           <p className="text-[12px] text-text-secondary">
-            Browser Socket.IO: {realtime.socketState} · Redis:{" "}
+            Live feed: {realtime.socketState} · Cache:{" "}
             {rt?.redis?.connected ? "Connected" : "Unavailable"}
           </p>
           <p className="text-[11px] text-text-muted">
-            PostGIS: {rt?.postgres?.postgisVersion ?? "Standalone mode"}
+            Spatial engine: {rt?.postgres?.postgisVersion ? "Active" : "Standard fallback"}
           </p>
         </SurfaceCard>
 
@@ -324,7 +322,7 @@ export function AdminSettingsView() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="text-[14px] font-semibold text-foreground">
-                Member 4 AI Commander
+                AI Planning Advisor
               </span>
             </div>
             <StatusBadge
@@ -333,13 +331,12 @@ export function AdminSettingsView() {
               }
             >
               {health.systemHealth?.geminiConfigured
-                ? "GEMINI_API_KEY Set"
-                : "API Key Missing"}
+                ? "AI Active"
+                : "Rules Fallback"}
             </StatusBadge>
           </div>
           <p className="text-[12px] text-text-secondary">
-            Advisory planning endpoints require explicit Forest Officer approval
-            before dispatch.
+            AI recommendations always require explicit Forest Officer approval before dispatch.
           </p>
         </SurfaceCard>
       </div>
@@ -354,7 +351,7 @@ export function AdminSettingsView() {
                 Operational Policy &amp; Geospatial Thresholds
               </h2>
             </div>
-            <StatusBadge tone="info">PostgreSQL Persisted</StatusBadge>
+            <StatusBadge tone="info">Saved in Database</StatusBadge>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

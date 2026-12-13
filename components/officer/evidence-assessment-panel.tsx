@@ -230,7 +230,7 @@ export function EvidenceAssessmentPanel({
     <SurfaceCard elevation="raised" padding="md" className="space-y-4">
       <SectionHeader
         title="AI Evidence Assessment"
-        subtitle="Gemini multimodal analysis support interface"
+        subtitle="Automated photo and voice screening to assist human review"
         action={
           <StatusBadge tone={statusCfg.tone}>{statusCfg.label}</StatusBadge>
         }
@@ -249,10 +249,10 @@ export function EvidenceAssessmentPanel({
         <div>
           <p className="text-[11px] font-medium text-text-muted">AI-inferred</p>
           <p className="mt-0.5 font-medium text-foreground">
-            {assessment.status === "COMPLETED"
+                {assessment.status === "COMPLETED"
               ? assessment.isDemo
-                ? "Advisory cues available (demo)"
-                : "Gemini advisory cues available"
+                ? "Advisory summary ready (demo)"
+                : "AI advisory findings ready"
               : statusCfg.label}
           </p>
         </div>
@@ -316,10 +316,10 @@ export function EvidenceAssessmentPanel({
                 {requesting
                   ? isDemo
                     ? "Generating preview..."
-                    : "Evaluating via AI Commander..."
+                    : "Running AI assessment..."
                   : isDemo
                     ? "Preview sample AI assessment (demo)"
-                    : "Request Gemini Commander Evaluation"}
+                    : "Run AI Evidence Summary"}
               </span>
             </button>
           )}
@@ -352,7 +352,7 @@ export function EvidenceAssessmentPanel({
                 ? "Retrying..."
                 : isDemo
                   ? "Simulate retry preview (demo)"
-                  : "Retry Gemini Commander Evaluation"}
+                  : "Retry AI Evidence Summary"}
             </span>
           </button>
         </div>

@@ -15,7 +15,6 @@ import {
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { API_ENDPOINTS } from "@/lib/api/endpoints";
-import { useRealtime } from "@/providers/realtime-provider";
 
 type AdminSummaryResponse = {
   users?: Array<{
@@ -117,7 +116,6 @@ type AdminOverviewResponse = {
 };
 
 export function AdminDashboardView() {
-  const realtime = useRealtime();
   const [summary, setSummary] = useState<AdminSummaryResponse | null>(null);
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [auditTab, setAuditTab] = useState<"assignments" | "ai" | "governance">("assignments");
@@ -175,8 +173,7 @@ export function AdminDashboardView() {
             Administration Overview
           </h1>
           <p className="mt-1.5 text-[14px] text-text-secondary max-w-2xl">
-            Manage RBAC users, govern forest divisions &amp; PostGIS geofences,
-            monitor system-wide analytics, and audit assignments and AI plans.
+            Manage team accounts and roles, configure forest divisions &amp; village zones, monitor analytics, and audit dispatches and AI decisions.
           </p>
         </div>
         <StatusBadge
@@ -186,8 +183,8 @@ export function AdminDashboardView() {
           showDot
         >
           {summary?.systemHealth?.database === "connected"
-            ? "Live Supabase + Realtime Diagnostics"
-            : "Connecting Diagnostics..."}
+            ? "System Healthy"
+            : "Checking Status..."}
         </StatusBadge>
       </header>
 
@@ -227,12 +224,11 @@ export function AdminDashboardView() {
             Odisha Forest Division
           </p>
           <p className="text-[13px] text-text-secondary leading-relaxed">
-            PostGIS WGS84 geofences, village buffers, and Socket.IO room
-            isolation active ({realtime.socketState}).
+            Division boundaries, village alert buffers, and role access rules active.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="inline-block text-[12px] text-text-muted">
-              Realtime server: {realtimeHealthy ? "Connected" : "Standby"}
+              Live updates: {realtimeHealthy ? "Connected" : "Standby"}
             </span>
             <Link
               href="/admin/areas"
@@ -280,7 +276,7 @@ export function AdminDashboardView() {
             </h2>
           </div>
           <span className="text-[12px] text-text-muted">
-            Live PostgreSQL + AI Runtime telemetry
+            Live platform activity
           </span>
         </div>
 
@@ -521,7 +517,7 @@ export function AdminDashboardView() {
               >
                 <div>
                   <span className="font-medium text-foreground">
-                    AIAnalysis ({item.modelName ?? "gemini"}) · Report {item.reportId.slice(0, 8)}
+                    Evidence Screening · Report {item.reportId.slice(0, 8)}
                   </span>
                   <p className="text-[11px] text-text-secondary">
                     {item.summary ?? "Structured sighting analysis"} · Human verification{" "}

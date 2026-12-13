@@ -685,8 +685,8 @@ export function LiveMapCanvas({
         <Compass className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
         <span>
           {isDemoData
-            ? "Schematic demo sector"
-            : "PostGIS division frame"}
+            ? "Sample sector view"
+            : "Forest division view"}
         </span>
         <span className="text-border">|</span>
         <span className="font-mono text-text-muted gs-tabular">

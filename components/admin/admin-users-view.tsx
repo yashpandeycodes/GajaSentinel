@@ -71,7 +71,7 @@ export function AdminUsersView() {
     if (!res.ok) {
       return {
         users: [] as AdminUserDto[],
-        error: data?.message ?? "Failed to load Supabase users.",
+        error: data?.message ?? "Failed to load users.",
       };
     }
     return { users: data?.users ?? [], error: null as string | null };
@@ -220,7 +220,7 @@ export function AdminUsersView() {
       </header>
 
       {isDemo && (
-        <SampleDataNotice label="Demo Mode · Live PostgreSQL user provisioning & permission updates (/api/v1/admin/users) require an authenticated backend Admin session." />
+        <SampleDataNotice label="Demo Mode · User provisioning and role edits require a signed-in Admin session." />
       )}
 
       {statusNote ? (
@@ -246,7 +246,7 @@ export function AdminUsersView() {
                 Provision New Account
               </h2>
               <span className="text-[12px] text-text-muted">
-                Argon2 hashed password · persisted to Supabase
+                Encrypted account credentials
               </span>
             </div>
 

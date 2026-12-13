@@ -126,8 +126,8 @@ export function ResponderAssignmentModal({
           incidentId: targetIncidentId,
           byResponderId: nextMap,
           sourceLabel: json.realtimeConnected
-            ? "Member 3 Live Patrol Suitability Engine"
-            : "PostGIS / DB Straight-Line Suitability Fallback",
+            ? "Live Patrol Suitability Ranking"
+            : "Patrol Proximity Ranking",
         });
       } catch {
         // Non-blocking advisory signal: manual responder list remains available
@@ -321,8 +321,8 @@ export function ResponderAssignmentModal({
               />
               <span>
                 {loadingCandidates
-                  ? "Calculating Member 3 patrol suitability, live GPS proximity, and route feasibility..."
-                  : `${candidateSourceLabel ?? "Patrol Suitability Engine"}: Units ranked by suitability score. Advisory only — explicit officer confirmation required.`}
+                  ? "Calculating patrol proximity, availability, and route feasibility..."
+                  : `${candidateSourceLabel ?? "Patrol Suitability Ranking"}: Units ranked by score. Advisory only — explicit officer confirmation required.`}
               </span>
             </div>
           )}

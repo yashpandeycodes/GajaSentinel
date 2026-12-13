@@ -329,7 +329,7 @@ export function LocationCapture({
             {resolvingGeo ? (
               <p className="inline-flex items-center gap-1.5 text-[11px] opacity-90">
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                <span>Identifying Village, District &amp; Forest Division via PostGIS...</span>
+                <span>Identifying village, district &amp; forest division...</span>
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">

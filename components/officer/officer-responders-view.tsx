@@ -248,14 +248,13 @@ export function OfficerRespondersView() {
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[13px] font-medium text-primary">
-            Field Coordination · Patrol Readiness &amp; Telemetry
+            Field Coordination · Patrol Readiness &amp; Dispatch
           </p>
           <h1 className="mt-1 text-[28px] sm:text-[30px] font-semibold tracking-[-0.02em] text-foreground leading-tight">
             Patrol Responders
           </h1>
           <p className="mt-1.5 text-[14px] text-text-secondary max-w-2xl">
-            Live availability roster, Redis/Socket.IO GPS fixes, dynamic patrol
-            suitability updates, and officer-approved dispatch.
+            Monitor live unit availability and GPS locations, organize patrol teams, and dispatch responders to verified incidents.
           </p>
         </div>
 
@@ -267,7 +266,9 @@ export function OfficerRespondersView() {
             tone={realtime.socketState === "connected" ? "success" : "neutral"}
             showDot
           >
-            Telemetry: {realtime.socketState}
+            {realtime.socketState === "connected"
+              ? "Live Roster Active"
+              : `Status: ${realtime.socketState}`}
           </StatusBadge>
           <button
             type="button"
@@ -344,7 +345,7 @@ export function OfficerRespondersView() {
         </div>
         <p className="text-[11px] text-text-muted">
           Signed in as {session?.user.fullName ?? "Officer"}. Assignments require
-          explicit officer confirmation and are persisted via `/api/v1/assignments`.
+          explicit officer confirmation and notify the selected responder immediately.
         </p>
       </SurfaceCard>
 
@@ -390,7 +391,7 @@ export function OfficerRespondersView() {
         ) : responders.length === 0 ? (
           <SurfaceCard elevation="raised" padding="md">
             <p className="text-[13px] text-text-secondary">
-              No responder profiles registered in Supabase yet.
+              No patrol responder units are registered yet.
             </p>
           </SurfaceCard>
         ) : (
@@ -444,10 +445,10 @@ export function OfficerRespondersView() {
 
                 <div className="space-y-1 text-[12px] text-text-secondary">
                   <p>
-                    Socket GPS:{" "}
+                    Live GPS:{" "}
                     {liveLoc
                       ? `${liveLoc.latitude.toFixed(4)}, ${liveLoc.longitude.toFixed(4)} (±${Math.round(liveLoc.accuracyMeters)}m)`
-                      : "Awaiting live Socket.IO ping"}
+                      : "Awaiting GPS update"}
                   </p>
                   {approxDistance !== null ? (
                     <p>

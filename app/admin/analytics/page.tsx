@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Platform Analytics",
 };
 
+export const instant = false;
+
 export default function AdminAnalyticsPage() {
   return <HistoricalAnalyticsView scopeLabel="Admin Command Analytics" />;
 }

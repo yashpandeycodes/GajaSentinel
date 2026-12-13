@@ -399,8 +399,7 @@ export function AdminAreasView() {
             Operational Areas
           </h1>
           <p className="mt-1 text-[13px] text-text-secondary max-w-2xl">
-            Authoritative division coverage, mapped settlements, PostGIS
-            geofences, and provisioned responder sectors.
+            Manage forest divisions, registered villages, circular &amp; polygon alert zones, and active patrol sectors.
           </p>
         </div>
 
@@ -409,11 +408,11 @@ export function AdminAreasView() {
             <SampleDataNotice label="Demo Mode · Sample sector preview" />
           ) : effectiveSnapshot?.realtimeConnected ? (
             <StatusBadge tone="success" showDot>
-              PostGIS + Realtime Active
+              Spatial Zones Active
             </StatusBadge>
           ) : (
             <StatusBadge tone="neutral" showDot>
-              Snapshot Standby
+              Snapshot Ready
             </StatusBadge>
           )}
 
@@ -646,7 +645,7 @@ export function AdminAreasView() {
               <div className="flex items-center gap-2">
                 <Plus className="h-4 w-4 text-primary" aria-hidden="true" />
                 <h2 className="text-[14px] font-semibold text-foreground">
-                  Manage Divisions &amp; PostGIS Geofences
+                  Manage Divisions, Villages &amp; Alert Zones
                 </h2>
               </div>
               <div className="gs-surface-recessed inline-flex flex-wrap rounded-lg p-0.5 text-[11px]">
@@ -848,7 +847,7 @@ export function AdminAreasView() {
                   disabled={savingArea || isDemo}
                   className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
                 >
-                  {savingArea ? "Saving..." : "Register Settlement in PostGIS"}
+                  {savingArea ? "Saving..." : "Save Settlement / Village"}
                 </button>
               </form>
             ) : govMode === "polygon" ? (
@@ -1041,7 +1040,7 @@ export function AdminAreasView() {
                   disabled={savingArea || isDemo}
                   className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
                 >
-                  {savingArea ? "Creating..." : "Create PostGIS Geofence"}
+                  {savingArea ? "Creating..." : "Create Alert Zone"}
                 </button>
               </form>
             )}

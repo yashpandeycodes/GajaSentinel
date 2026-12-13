@@ -580,15 +580,13 @@ export function OfficerCommanderView() {
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[13px] font-medium text-primary">
-            Member 4 GenAI · Commander, Dynamic Replanning, Briefing &amp; Audits
+            Operational Intelligence · Response Planning &amp; Briefings
           </p>
           <h1 className="mt-1 text-[28px] sm:text-[30px] font-semibold tracking-[-0.02em] text-foreground leading-tight">
             Intelligence &amp; AI Commander
           </h1>
           <p className="mt-1.5 text-[14px] text-text-secondary max-w-2xl">
-            Evaluate incidents with tool-calling AI, trigger dynamic replanning
-            when routes or responders change, generate division briefings, and
-            inspect AI audit logs with deterministic fallbacks.
+            How to use: 1) Select an incident, 2) Generate or update a response plan, 3) Review &amp; approve recommendations before dispatching patrol units or publishing village alerts.
           </p>
         </div>
 
@@ -596,10 +594,9 @@ export function OfficerCommanderView() {
           <StatusBadge
             tone={auditBundle?.geminiStatus?.configured ? "success" : "warning"}
           >
-            Gemini:{" "}
             {auditBundle?.geminiStatus?.configured
-              ? auditBundle.geminiStatus.planningModel
-              : "Fallback Ready"}
+              ? "AI Advisor Active"
+              : "Standard Rules Active"}
           </StatusBadge>
           <button
             type="button"
@@ -749,8 +746,8 @@ export function OfficerCommanderView() {
               tone={incidentSummary.fallbackUsed ? "warning" : "success"}
             >
               {incidentSummary.fallbackUsed
-                ? "Deterministic Fallback"
-                : incidentSummary.data.modelName}
+                ? "Standard Rule Summary"
+                : "AI Assisted Summary"}
             </StatusBadge>
           </div>
           <p className="text-[13px] text-foreground">
@@ -831,7 +828,9 @@ export function OfficerCommanderView() {
                         plan.modelName.includes("fallback") ? "warning" : "info"
                       }
                     >
-                      {plan.modelName}
+                      {plan.modelName.includes("fallback")
+                        ? "Rule-Based Plan"
+                        : "AI Assisted Plan"}
                     </StatusBadge>
                   </div>
                   <StatusBadge
@@ -1008,8 +1007,8 @@ export function OfficerCommanderView() {
                 </StatusBadge>
                 <StatusBadge tone={briefing.fallbackUsed ? "warning" : "success"}>
                   {briefing.fallbackUsed
-                    ? "Fallback Heuristic"
-                    : briefing.model ?? "Gemini"}
+                    ? "Rule-Based Summary"
+                    : "AI Briefing"}
                 </StatusBadge>
               </div>
             </div>
@@ -1069,7 +1068,7 @@ export function OfficerCommanderView() {
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
             <h2 className="text-[15px] font-semibold text-foreground">
-              Live Socket.IO Reassessment Signals (`ai:plan:revised`)
+              Live Patrol Reassessment Signals
             </h2>
           </div>
           <div className="space-y-2">
@@ -1098,10 +1097,10 @@ export function OfficerCommanderView() {
       <SurfaceCard elevation="raised" padding="md" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-foreground">
-            AI Audit Logs &amp; Persisted Evidence Analyses
+            Decision History &amp; AI Activity Log
           </h2>
           <span className="text-[11px] text-text-muted">
-            Policy: {auditBundle?.geminiStatus?.fallbackPolicy ?? "deterministic_fallback"}
+            Officer approval required for all actions
           </span>
         </div>
 
@@ -1125,7 +1124,7 @@ export function OfficerCommanderView() {
                     COMMANDER v{cmd.planVersion} · {cmd.triggerReason}
                   </span>
                   <span className="ml-2 text-text-secondary">
-                    {cmd.modelName} · Incident {cmd.incidentId.slice(0, 8)}
+                    {cmd.modelName.includes("fallback") ? "Rule-Based" : "AI Assisted"} · Incident {cmd.incidentId.slice(0, 8)}
                   </span>
                   {cmd.officerDecisions && cmd.officerDecisions.length > 0 && (
                     <p className="text-[11px] text-text-muted">
@@ -1160,7 +1159,7 @@ export function OfficerCommanderView() {
                     {entry.operation}
                   </span>
                   <span className="ml-2 text-text-secondary">
-                    {entry.model} · {entry.processingTime}ms
+                    {entry.model.includes("fallback") ? "Rule Engine" : "AI Advisor"} · {entry.processingTime}ms
                   </span>
                   {entry.outputSummary ? (
                     <p className="text-[11px] text-text-muted">
@@ -1189,7 +1188,7 @@ export function OfficerCommanderView() {
               >
                 <div>
                   <span className="font-medium text-foreground">
-                    Supabase AIAnalysis ({dbRow.modelName ?? "gemini"})
+                    Evidence Screening Summary
                   </span>
                   <p className="text-[11px] text-text-secondary">
                     {dbRow.summary ?? `Report ${dbRow.reportId}`}
@@ -1206,7 +1205,7 @@ export function OfficerCommanderView() {
         <ActionConfirmationDialog
           open={Boolean(pendingDecisionDialog)}
           title={`${pendingDecisionDialog.decision} AI Commander Plan`}
-          description="Record your Forest Officer review comment or modification rationale. AI decisions remain auditable in PostgreSQL."
+          description="Record your Forest Officer review comment or modification rationale. All review decisions are saved in the audit log."
           confirmLabel={`Confirm ${pendingDecisionDialog.decision}`}
           requireNote={pendingDecisionDialog.decision === "REJECTED"}
           noteLabel={

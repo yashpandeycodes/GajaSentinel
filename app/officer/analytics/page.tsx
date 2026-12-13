@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Conflict Analytics",
 };
 
+export const instant = false;
+
 export default function OfficerAnalyticsPage() {
   return <HistoricalAnalyticsView scopeLabel="Officer Analytics" />;
 }

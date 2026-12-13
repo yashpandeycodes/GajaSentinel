@@ -273,7 +273,7 @@ export function OfficerAlertsView() {
     if (isDemoData) {
       setFeedback({
         tone: "warning",
-        text: "Demo Mode active: publishing public village safety alerts requires an authenticated PostgreSQL Officer session.",
+        text: "Demo Mode active: publishing public village safety alerts requires a signed-in Officer account.",
       });
       return;
     }
@@ -445,7 +445,9 @@ export function OfficerAlertsView() {
             tone={realtime.socketState === "connected" ? "success" : "neutral"}
             showDot
           >
-            Socket.IO: {realtime.socketState}
+            {realtime.socketState === "connected"
+              ? "Alert Broadcast Live"
+              : `Status: ${realtime.socketState}`}
           </StatusBadge>
           {!isDemoData && (
             <button
@@ -649,9 +651,7 @@ export function OfficerAlertsView() {
 
         {isDemoData ? (
           <p className="text-[13px] text-text-secondary">
-            Live citizen advisories are queried from PostgreSQL in authenticated
-            deployments. Switch to Citizen Demo preview to inspect sample
-            community safety advisories.
+            Live citizen advisories are displayed for signed-in officers. Switch to Citizen Demo preview to inspect sample community safety advisories.
           </p>
         ) : effectiveLoading ? (
           <p className="text-[13px] text-text-secondary">Loading advisories...</p>
