@@ -52,8 +52,8 @@ export class PgClientManager {
     } else {
       const config: PoolConfig = options.poolConfig ?? {
         connectionString: options.env?.DATABASE_URL,
-        max: options.env?.PG_POOL_MAX ?? 10,
-        idleTimeoutMillis: options.env?.PG_IDLE_TIMEOUT_MS ?? 30_000,
+        max: options.env?.PG_POOL_MAX ?? 3,
+        idleTimeoutMillis: options.env?.PG_IDLE_TIMEOUT_MS ?? 5_000,
         connectionTimeoutMillis: options.env?.PG_CONNECTION_TIMEOUT_MS ?? 5_000,
       };
       this.pool = new Pool(config);
