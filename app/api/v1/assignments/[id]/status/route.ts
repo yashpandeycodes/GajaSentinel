@@ -14,6 +14,7 @@ import {
   getAllowedAssignmentTransitions,
   getResponderStatus,
 } from "@/lib/assignment-lifecycle";
+import { mergeOpsMetadata, recordGovernanceAudit } from "@/lib/pg-operational-store";
 import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 
 import type { Prisma } from
@@ -300,6 +301,32 @@ export async function PATCH(
         };
       }
     );
+
+    if (result.data.rejectionReason) {
+      await mergeOpsMetadata({
+        entityKind: "assignment",
+        entityId: id,
+        patch: {
+          rejectionReason: result.data.rejectionReason,
+          rejectedBy: auth.user.id,
+          rejectedAtIso: new Date().toISOString(),
+        },
+        updatedBy: auth.user.id,
+      }).catch(() => {});
+    }
+
+    await recordGovernanceAudit({
+      category: "PATROL_TEAM",
+      actorUserId: auth.user.id,
+      actorName: auth.user.name,
+      action: `ASSIGNMENT_${nextStatus}`,
+      targetId: id,
+      details: {
+        incidentId: outcome.assignment.incidentId,
+        responderId: outcome.assignment.responderId,
+        rejectionReason: result.data.rejectionReason ?? null,
+      },
+    }).catch(() => {});
 
     const realtimeAssignmentStatus =
       nextStatus === "ACCEPTED" || nextStatus === "EN_ROUTE"

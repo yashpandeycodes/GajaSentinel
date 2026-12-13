@@ -235,6 +235,8 @@ export function IncidentDetailView({ incidentId }: IncidentDetailViewProps) {
             assessment={incident.evidenceAssessment}
             incidentVerificationStatus={incident.verificationStatus}
             isDemo={isDemoData}
+            incidentId={incident.id}
+            reportId={incident.primaryReportId}
             onRequestDemoPreview={async () => {
               const res = await requestDemoAssessmentPreview(incident.id);
               return res.ok

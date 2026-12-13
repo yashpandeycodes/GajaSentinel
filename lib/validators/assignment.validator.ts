@@ -49,4 +49,5 @@ export const updateAssignmentStatusSchema = z.object({
     "COMPLETED",
     "CANCELLED",
   ]),
+  rejectionReason: z.string().trim().min(2).max(1000).optional(),
 }).strict();

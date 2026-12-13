@@ -16,6 +16,10 @@ import {
 import {
   validateIncidentConsistency,
 } from "@/lib/incident-consistency";
+import {
+  mergeOpsMetadata,
+  recordGovernanceAudit,
+} from "@/lib/pg-operational-store";
 import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 
 import type { Prisma } from
@@ -159,6 +163,39 @@ export async function PATCH(
           data,
         });
       });
+
+    if (result.data.resolutionNote || result.data.verificationNote) {
+      await mergeOpsMetadata({
+        entityKind: "incident",
+        entityId: id,
+        patch: {
+          ...(result.data.resolutionNote
+            ? {
+                resolutionNote: result.data.resolutionNote,
+                resolvedBy: auth.user.id,
+                resolvedAtIso: new Date().toISOString(),
+              }
+            : {}),
+          ...(result.data.verificationNote
+            ? { verificationNote: result.data.verificationNote }
+            : {}),
+        },
+        updatedBy: auth.user.id,
+      }).catch(() => {});
+    }
+
+    await recordGovernanceAudit({
+      category: nextStatus === "RESOLVED" ? "RESOLUTION" : "VERIFICATION",
+      actorUserId: auth.user.id,
+      actorName: auth.user.name,
+      action: `INCIDENT_STATUS_${nextStatus}`,
+      targetId: id,
+      details: {
+        previousStatus: incident.status,
+        nextStatus,
+        resolutionNote: result.data.resolutionNote ?? null,
+      },
+    }).catch(() => {});
 
     void publishRealtimeDomainEvent({
       eventName:

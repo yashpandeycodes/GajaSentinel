@@ -43,6 +43,8 @@ export const incidentQuerySchema = z.object({
 
 export const updateIncidentStatusSchema = z.object({
   status: incidentStatusSchema,
+  resolutionNote: z.string().trim().min(2).max(2000).optional(),
+  verificationNote: z.string().trim().min(2).max(2000).optional(),
 }).strict();
 
 export const updateIncidentRiskSchema = z.object({

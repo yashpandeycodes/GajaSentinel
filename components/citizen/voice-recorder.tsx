@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Mic, RotateCcw, Square, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Mic, RotateCcw, Square, Trash2, Upload } from "lucide-react";
 import type { CitizenMessages } from "@/lib/i18n/citizen-messages";
 import { CITIZEN_UPLOAD_CONFIG } from "@/lib/citizen/validation";
 import type { SightingVoiceEvidence } from "@/types";
@@ -19,6 +19,43 @@ type RecorderStatus =
   | "denied"
   | "unsupported"
   | "error";
+
+const MAX_VOICE_SIZE_BYTES =
+  (CITIZEN_UPLOAD_CONFIG as { maxVoiceSizeBytes?: number }).maxVoiceSizeBytes ??
+  10 * 1024 * 1024;
+
+function readAudioDurationSeconds(previewUrl: string): Promise<number> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") {
+      resolve(1);
+      return;
+    }
+    const probe = new Audio();
+    let settled = false;
+    const finish = (seconds: number) => {
+      if (settled) return;
+      settled = true;
+      probe.removeAttribute("src");
+      resolve(seconds);
+    };
+    const timer = window.setTimeout(() => finish(1), 2000);
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () => {
+      window.clearTimeout(timer);
+      const raw = probe.duration;
+      if (Number.isFinite(raw) && raw > 0) {
+        finish(Math.max(1, Math.round(raw)));
+      } else {
+        finish(1);
+      }
+    };
+    probe.onerror = () => {
+      window.clearTimeout(timer);
+      finish(1);
+    };
+    probe.src = previewUrl;
+  });
+}
 
 function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -44,6 +81,7 @@ export function VoiceRecorder({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const elapsedRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const stopTracks = () => {
     if (mediaStreamRef.current) {
@@ -173,6 +211,62 @@ export function VoiceRecorder({
     setErrorMessage(null);
   };
 
+  const handleAudioFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setErrorMessage(null);
+    const isAudioType =
+      file.type.startsWith("audio/") ||
+      /\.(mp3|wav|ogg|oga|webm|m4a|mp4|aac|amr|3gp)$/i.test(file.name);
+    if (!isAudioType) {
+      setErrorMessage(
+        "Unsupported file type. Upload an MP3, WAV, OGG, M4A, AAC, or WebM audio file.",
+      );
+      return;
+    }
+
+    if (file.size <= 0) {
+      setErrorMessage("Selected audio file is empty.");
+      return;
+    }
+
+    if (file.size > MAX_VOICE_SIZE_BYTES) {
+      const maxMb = Math.round(MAX_VOICE_SIZE_BYTES / (1024 * 1024));
+      setErrorMessage(
+        `Audio file exceeds ${maxMb} MB limit. Choose a shorter recording.`,
+      );
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    const durationSeconds = await readAudioDurationSeconds(previewUrl);
+    if (durationSeconds > CITIZEN_UPLOAD_CONFIG.maxVoiceDurationSeconds) {
+      URL.revokeObjectURL(previewUrl);
+      setErrorMessage(
+        `Audio clip exceeds ${CITIZEN_UPLOAD_CONFIG.maxVoiceDurationSeconds} seconds maximum duration.`,
+      );
+      return;
+    }
+
+    if (audio?.previewUrl) {
+      URL.revokeObjectURL(audio.previewUrl);
+    }
+
+    setElapsedSeconds(durationSeconds);
+    setRecorderStatus("recorded");
+    onChangeAudio({
+      blob: file,
+      previewUrl,
+      durationSeconds,
+      mimeType: file.type || "audio/mpeg",
+      fileName: file.name,
+      fileSizeBytes: file.size,
+      source: "FILE_UPLOAD",
+    });
+  };
+
   return (
     <div className="space-y-3">
       <div>
@@ -208,17 +302,38 @@ export function VoiceRecorder({
           </p>
         )}
 
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="audio/*"
+          onChange={(event) => void handleAudioFileChange(event)}
+          className="sr-only"
+          aria-label="Upload audio file"
+        />
+
         {!audio && recorderStatus !== "recording" && (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={startRecording}
-              className="gs-btn-secondary inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-medium"
-            >
-              <Mic className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>{messages.reportForm.evidence.voiceStartButton}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={startRecording}
+                className="gs-btn-secondary inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-medium"
+              >
+                <Mic className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>{messages.reportForm.evidence.voiceStartButton}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="gs-btn-secondary inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-medium"
+              >
+                <Upload className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Upload Audio File</span>
+              </button>
+            </div>
             <span className="text-[12px] text-text-muted">
+              Up to {Math.round(MAX_VOICE_SIZE_BYTES / (1024 * 1024))} MB ·{" "}
               {messages.reportForm.evidence.voiceTextAlternativeNote}
             </span>
           </div>
@@ -250,9 +365,16 @@ export function VoiceRecorder({
         {audio && recorderStatus !== "recording" && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[12px] font-medium text-text-secondary gs-tabular">
-                Duration: {formatDuration(audio.durationSeconds)}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[12px] font-medium text-text-secondary gs-tabular">
+                  Duration: {formatDuration(audio.durationSeconds)}
+                </span>
+                {audio.fileName && (
+                  <span className="text-[12px] text-text-muted truncate max-w-[200px]">
+                    · {audio.fileName}
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"

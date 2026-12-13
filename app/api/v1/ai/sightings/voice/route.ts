@@ -112,6 +112,26 @@ export async function POST(request: Request) {
     return NextResponse.json(queued, { status: 400 });
   }
 
+  if (
+    reportId &&
+    process.env.DATABASE_URL?.trim() &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      reportId,
+    )
+  ) {
+    await import("@/lib/prisma")
+      .then(({ prisma }) =>
+        prisma.sightingReport.updateMany({
+          where: {
+            id: reportId,
+            ...(auth.user.role === "CITIZEN" ? { reporterId: auth.user.id } : {}),
+          },
+          data: { audioUrl: queued.data!.storedObject.storageUri },
+        }),
+      )
+      .catch(() => {});
+  }
+
   if (mode === "async") {
     const job = await runtime.jobQueue.enqueue(
       {

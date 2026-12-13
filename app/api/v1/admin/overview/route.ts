@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAIRuntime } from "@/lib/ai";
 import { requireAuth } from "@/lib/authorization";
+import { listGovernanceAudits } from "@/lib/pg-operational-store";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -123,9 +124,10 @@ export async function GET() {
     ]);
 
     const runtime = getAIRuntime();
-    const [commanderPlans, operationAudits] = await Promise.all([
+    const [commanderPlans, operationAudits, governanceAudits] = await Promise.all([
       runtime.forestCommander.store.listCommanderAudits(),
       runtime.auditService.listRecentAudits(25),
+      listGovernanceAudits(40).catch(() => []),
     ]);
 
     const roleCounts = usersByRole.reduce<Record<string, number>>((acc, item) => {
@@ -173,6 +175,7 @@ export async function GET() {
           commanderPlans,
           persistedAnalyses,
           operationAudits,
+          governanceAudits,
         },
         checkedAt: new Date().toISOString(),
       },

@@ -1,13 +1,42 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Radio, Search, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Navigation,
+  Radio,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import { formatShortTimestamp } from "@/lib/operations/lifecycle";
 import type { ResponderAvailabilityStatus, ResponderSummary } from "@/types";
 import { ResponderAvailabilityBadge } from "./incident-badges";
 
+interface CandidateScoreSummary {
+  responderId: string;
+  teamName?: string;
+  eligible: boolean;
+  disqualificationReason?: string;
+  suitabilityScore: number;
+  distanceMeters: number;
+  estimatedTravelMinutes: number;
+  isStraightLineApprox: boolean;
+  distanceLabel?: string;
+  routeFeasible: boolean;
+  obstructedByIds: string[];
+  activeAssignmentCount?: number;
+  maxWorkload?: number;
+  reasons: string[];
+}
+
+const EMPTY_CANDIDATES_MAP = new Map<string, CandidateScoreSummary>();
+
 interface ResponderAssignmentModalProps {
   open: boolean;
+  incidentId?: string;
   incidentCode: string;
   incidentLocation: string;
   currentlyAssignedId?: string;
@@ -23,6 +52,7 @@ interface ResponderAssignmentModalProps {
 
 export function ResponderAssignmentModal({
   open,
+  incidentId,
   incidentCode,
   incidentLocation,
   currentlyAssignedId,
@@ -43,6 +73,12 @@ export function ResponderAssignmentModal({
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [candidateSnapshot, setCandidateSnapshot] = useState<{
+    incidentId: string;
+    byResponderId: Map<string, CandidateScoreSummary>;
+    sourceLabel: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -53,9 +89,74 @@ export function ResponderAssignmentModal({
     return () => window.removeEventListener("keydown", handleKey);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open || isDemo || !incidentId) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    const targetIncidentId = incidentId;
+
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setLoadingCandidates(true);
+      try {
+        const res = await fetch(
+          `${API_ENDPOINTS.geo.snapshot}?incidentId=${encodeURIComponent(targetIncidentId)}`,
+          {
+            cache: "no-store",
+            credentials: "include",
+            signal: controller.signal,
+          },
+        );
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          realtimeConnected?: boolean;
+          candidates?: CandidateScoreSummary[];
+        };
+        if (cancelled) return;
+        const nextMap = new Map<string, CandidateScoreSummary>();
+        for (const item of json.candidates ?? []) {
+          if (item && typeof item.responderId === "string") {
+            nextMap.set(item.responderId, item);
+          }
+        }
+        setCandidateSnapshot({
+          incidentId: targetIncidentId,
+          byResponderId: nextMap,
+          sourceLabel: json.realtimeConnected
+            ? "Live Patrol Suitability Ranking"
+            : "Patrol Proximity Ranking",
+        });
+      } catch {
+        // Non-blocking advisory signal: manual responder list remains available
+      } finally {
+        if (!cancelled) {
+          setLoadingCandidates(false);
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [incidentId, isDemo, open]);
+
+  const candidatesByResponderId =
+    candidateSnapshot && candidateSnapshot.incidentId === incidentId
+      ? candidateSnapshot.byResponderId
+      : EMPTY_CANDIDATES_MAP;
+
+  const candidateSourceLabel =
+    candidateSnapshot && candidateSnapshot.incidentId === incidentId
+      ? candidateSnapshot.sourceLabel
+      : null;
+
   const filteredResponders = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return responders.filter((resp) => {
+    const filtered = responders.filter((resp) => {
       if (
         availabilityFilter !== "ALL" &&
         resp.availability !== availabilityFilter
@@ -67,7 +168,24 @@ export function ResponderAssignmentModal({
         .toLowerCase()
         .includes(q);
     });
-  }, [availabilityFilter, query, responders]);
+
+    if (candidatesByResponderId.size === 0) {
+      return filtered;
+    }
+
+    return [...filtered].sort((a, b) => {
+      const ca = candidatesByResponderId.get(a.id);
+      const cb = candidatesByResponderId.get(b.id);
+      if (ca && !cb) return -1;
+      if (!ca && cb) return 1;
+      if (!ca || !cb) return 0;
+      if (ca.eligible !== cb.eligible) return ca.eligible ? -1 : 1;
+      if (cb.suitabilityScore !== ca.suitabilityScore) {
+        return cb.suitabilityScore - ca.suitabilityScore;
+      }
+      return ca.distanceMeters - cb.distanceMeters;
+    });
+  }, [availabilityFilter, candidatesByResponderId, query, responders]);
 
   const availableCount = responders.filter(
     (r) => r.availability === "AVAILABLE",
@@ -195,6 +313,20 @@ export function ResponderAssignmentModal({
             </div>
           </div>
 
+          {!isDemo && incidentId && (loadingCandidates || candidatesByResponderId.size > 0) && (
+            <div className="flex items-start gap-2 rounded-xl border border-primary/25 bg-primary-soft/35 px-3 py-2 text-[12px] text-text-secondary">
+              <Sparkles
+                className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <span>
+                {loadingCandidates
+                  ? "Calculating patrol proximity, availability, and route feasibility..."
+                  : `${candidateSourceLabel ?? "Patrol Suitability Ranking"}: Units ranked by score. Advisory only — explicit officer confirmation required.`}
+              </span>
+            </div>
+          )}
+
           {/* Responder List */}
           <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
             {filteredResponders.length === 0 ? (
@@ -202,11 +334,15 @@ export function ResponderAssignmentModal({
                 No responder units match the current search or availability filter.
               </p>
             ) : (
-              filteredResponders.map((resp) => {
+              filteredResponders.map((resp, idx) => {
                 const isAvailable = resp.availability === "AVAILABLE";
                 const isAlreadyHere = currentlyAssignedId === resp.id;
                 const selected = selectedId === resp.id;
                 const disabled = !isAvailable || isAlreadyHere;
+                const candidate = candidatesByResponderId.get(resp.id);
+                const distanceKm = candidate
+                  ? (candidate.distanceMeters / 1000).toFixed(1)
+                  : null;
 
                 return (
                   <label
@@ -240,6 +376,22 @@ export function ResponderAssignmentModal({
                           <span className="text-[13px] font-medium text-foreground">
                             {resp.name}
                           </span>
+                          {candidate && candidate.eligible && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                                idx === 0
+                                  ? "bg-primary-soft text-primary"
+                                  : "bg-surface-secondary text-text-secondary"
+                              }`}
+                            >
+                              Score {candidate.suitabilityScore}/100
+                            </span>
+                          )}
+                          {candidate && !candidate.eligible && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-danger">
+                              Ineligible
+                            </span>
+                          )}
                         </div>
                         <p className="mt-0.5 text-[12px] text-text-secondary">
                           Sector: {resp.operationalArea}
@@ -247,6 +399,39 @@ export function ResponderAssignmentModal({
                             ? ` · Assigned to ${resp.currentIncidentCode}`
                             : ""}
                         </p>
+                        {candidate && (
+                          <div className="mt-1 space-y-0.5 text-[11px]">
+                            <p className="flex flex-wrap items-center gap-1.5 text-text-secondary">
+                              <Navigation
+                                className="h-3 w-3 text-primary shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="font-mono gs-tabular">
+                                {distanceKm} km · ~{candidate.estimatedTravelMinutes} min
+                              </span>
+                              <span>
+                                {candidate.isStraightLineApprox
+                                  ? "(straight-line est.)"
+                                  : "(routed)"}
+                              </span>
+                              {(!candidate.routeFeasible ||
+                                candidate.obstructedByIds.length > 0) && (
+                                <span className="inline-flex items-center gap-1 font-medium text-warning">
+                                  <ShieldAlert
+                                    className="h-3 w-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  Route obstructed ({candidate.obstructedByIds.length})
+                                </span>
+                              )}
+                            </p>
+                            {(candidate.disqualificationReason || candidate.reasons[0]) && (
+                              <p className="text-text-muted truncate">
+                                {candidate.disqualificationReason ?? candidate.reasons[0]}
+                              </p>
+                            )}
+                          </div>
+                        )}
                         {resp.lastLocationUpdateIso && (
                           <p className="mt-0.5 font-mono text-[11px] text-text-muted gs-tabular">
                             Last check-in: {formatShortTimestamp(resp.lastLocationUpdateIso)}

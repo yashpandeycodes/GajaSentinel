@@ -5,6 +5,7 @@ import {
   saveOperationalSettings,
 } from "@/lib/admin/admin-pg-store";
 import { requireAuth } from "@/lib/authorization";
+import { recordGovernanceAudit } from "@/lib/pg-operational-store";
 
 const updateSettingsSchema = z
   .object({
@@ -60,6 +61,14 @@ export async function PUT(request: Request) {
 
   try {
     const settings = await saveOperationalSettings(parsed.data, auth.user.name);
+    await recordGovernanceAudit({
+      category: "SETTINGS",
+      actorUserId: auth.user.id,
+      actorName: auth.user.name,
+      action: "OPERATIONAL_SETTINGS_UPDATED",
+      targetId: "default",
+      details: parsed.data,
+    }).catch(() => {});
     return NextResponse.json({
       success: true,
       message: "Operational settings saved to PostgreSQL.",

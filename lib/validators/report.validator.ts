@@ -66,10 +66,26 @@ export const verifyReportSchema = z.discriminatedUnion(
         "HIGH",
         "CRITICAL",
       ]),
+
+      note: z.string().trim().min(1).max(2000).optional(),
     }).strict(),
 
     z.object({
       decision: z.literal("REJECT"),
+
+      note: z.string().trim().min(1).max(2000).optional(),
+    }).strict(),
+
+    z.object({
+      decision: z.literal("REVIEW"),
+
+      reviewStatus: z.enum([
+        "UNDER_REVIEW",
+        "MORE_INFO_REQUIRED",
+        "UNABLE_TO_VERIFY",
+      ]),
+
+      note: z.string().trim().min(1).max(2000).optional(),
     }).strict(),
   ]
 );

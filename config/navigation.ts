@@ -103,6 +103,14 @@ const OFFICER_NAVIGATION: RoleNavigationConfig = {
           availability: "available",
           description: "Patrol availability and sector assignments",
         },
+        {
+          id: "officer-analytics",
+          label: "Hotspot Analytics",
+          href: "/officer/analytics",
+          icon: "compass",
+          availability: "available",
+          description: "Historical conflict trends, response times, and hotspot risk",
+        },
       ],
     },
     {
@@ -192,6 +200,14 @@ const ADMIN_NAVIGATION: RoleNavigationConfig = {
           icon: "trees",
           availability: "available",
           description: "Forest divisions, geofences, villages, and unit coverage",
+        },
+        {
+          id: "admin-analytics",
+          label: "Analytics & Hotspots",
+          href: "/admin/analytics",
+          icon: "compass",
+          availability: "available",
+          description: "Conflict trends, response SLAs, and seasonal risk estimates",
         },
         {
           id: "admin-settings",

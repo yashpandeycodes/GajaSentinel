@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BatteryCharging,
   Camera,
   CheckCircle2,
   ClipboardList,
@@ -13,15 +14,32 @@ import {
   Radio,
   RefreshCw,
   ShieldCheck,
+  Wifi,
+  WifiOff,
   XCircle,
 } from "lucide-react";
+import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import { ActionConfirmationDialog } from "@/components/officer/action-confirmation-dialog";
 import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useAuth } from "@/hooks/use-auth";
 import { API_ENDPOINTS } from "@/lib/api/endpoints";
+import type {
+  SnapshotCluster,
+  SnapshotGeofence,
+  SnapshotVillage,
+} from "@/lib/geo/live-map-utils";
 import { useRealtime } from "@/providers/realtime-provider";
+
+interface ReverseLocationInfo {
+  villageName: string;
+  districtName: string;
+  divisionName: string;
+  stateName: string;
+  source: string;
+  recordedAtIso: string;
+}
 
 type ResponderProfileDto = {
   id: string;
@@ -127,6 +145,46 @@ export function ResponderWorkspace({
   const [manualLng, setManualLng] = useState("85.0985");
   const [manualAccuracy, setManualAccuracy] = useState("18");
   const [lastGpsAck, setLastGpsAck] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
+  const [batteryPct, setBatteryPct] = useState<number | null>(null);
+  const [nowTickMs, setNowTickMs] = useState(() => Date.now());
+  const [geoGeofences, setGeoGeofences] = useState<SnapshotGeofence[]>([]);
+  const [geoVillages, setGeoVillages] = useState<SnapshotVillage[]>([]);
+  const [geoClusters, setGeoClusters] = useState<SnapshotCluster[]>([]);
+  const [reverseGeo, setReverseGeo] = useState<ReverseLocationInfo | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    const nav = navigator as Navigator & {
+      getBattery?: () => Promise<{
+        level: number;
+        addEventListener: (ev: string, fn: () => void) => void;
+        removeEventListener: (ev: string, fn: () => void) => void;
+      }>;
+    };
+    let cleanupBattery: (() => void) | undefined;
+    nav.getBattery?.().then((batt) => {
+      const update = () => setBatteryPct(Math.round(batt.level * 100));
+      update();
+      batt.addEventListener("levelchange", update);
+      cleanupBattery = () => batt.removeEventListener("levelchange", update);
+    }).catch(() => {});
+
+    const timer = window.setInterval(() => setNowTickMs(Date.now()), 15_000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.clearInterval(timer);
+      cleanupBattery?.();
+    };
+  }, []);
 
   // Route obstruction form state
   const [obstructionDesc, setObstructionDesc] = useState("");
@@ -153,6 +211,9 @@ export function ResponderWorkspace({
       return {
         profile: null as ResponderProfileDto | null,
         assignments: [] as AssignmentDto[],
+        geofences: [] as SnapshotGeofence[],
+        villages: [] as SnapshotVillage[],
+        clusters: [] as SnapshotCluster[],
         assignmentsError: null as string | null,
         feedback: null as {
           tone: "success" | "warning" | "critical";
@@ -162,7 +223,7 @@ export function ResponderWorkspace({
     }
 
     try {
-      const [meRes, assignRes] = await Promise.all([
+      const [meRes, assignRes, geoRes] = await Promise.all([
         fetch(API_ENDPOINTS.responders.me, {
           credentials: "include",
           cache: "no-store",
@@ -171,6 +232,10 @@ export function ResponderWorkspace({
           credentials: "include",
           cache: "no-store",
         }),
+        fetch(API_ENDPOINTS.geo.snapshot, {
+          credentials: "include",
+          cache: "no-store",
+        }).catch(() => null),
       ]);
 
       const meData = (await meRes.json().catch(() => null)) as {
@@ -182,6 +247,14 @@ export function ResponderWorkspace({
         success?: boolean;
         assignments?: AssignmentDto[];
       } | null;
+      const geoData = geoRes
+        ? ((await geoRes.json().catch(() => null)) as {
+            success?: boolean;
+            geofences?: SnapshotGeofence[];
+            villages?: SnapshotVillage[];
+            clusters?: SnapshotCluster[];
+          } | null)
+        : null;
 
       return {
         profile: meRes.ok && meData?.responder ? meData.responder : null,
@@ -189,6 +262,9 @@ export function ResponderWorkspace({
           assignRes.ok && Array.isArray(assignData?.assignments)
             ? assignData.assignments
             : [],
+        geofences: geoData?.geofences ?? [],
+        villages: geoData?.villages ?? [],
+        clusters: geoData?.clusters ?? [],
         assignmentsError: assignRes.ok
           ? null
           : `Unable to load assignments (HTTP ${assignRes.status}).`,
@@ -201,6 +277,9 @@ export function ResponderWorkspace({
       return {
         profile: null as ResponderProfileDto | null,
         assignments: [] as AssignmentDto[],
+        geofences: [] as SnapshotGeofence[],
+        villages: [] as SnapshotVillage[],
+        clusters: [] as SnapshotCluster[],
         assignmentsError: "Network error while loading assignments.",
         feedback: {
           tone: "critical" as const,
@@ -210,26 +289,91 @@ export function ResponderWorkspace({
     }
   }, [session]);
 
+  const identifyResponderSector = useCallback(
+    async (latitude: number, longitude: number) => {
+      if (isDemo) return;
+      try {
+        const res = await fetch(API_ENDPOINTS.geo.reverse, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ latitude, longitude }),
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          success?: boolean;
+          villageName?: string;
+          districtName?: string;
+          divisionName?: string;
+          stateName?: string;
+          source?: string;
+          recordedAtIso?: string;
+        };
+        if (json.success && json.divisionName) {
+          setReverseGeo({
+            villageName: json.villageName ?? "Field Sector",
+            districtName: json.districtName ?? "Odisha",
+            divisionName: json.divisionName,
+            stateName: json.stateName ?? "Odisha",
+            source: json.source ?? "Spatial Lookup",
+            recordedAtIso: json.recordedAtIso ?? new Date().toISOString(),
+          });
+        }
+      } catch {
+        // Non-blocking reverse geocoding enrichment
+      }
+    },
+    [isDemo],
+  );
+
   const loadResponderData = useCallback(async () => {
     if (isDemo) return;
     setLoading(true);
     try {
       const snapshot = await fetchResponderSnapshot();
-      if (snapshot.profile) setProfile(snapshot.profile);
+      if (snapshot.profile) {
+        setProfile(snapshot.profile);
+        if (
+          typeof snapshot.profile.currentLatitude === "number" &&
+          typeof snapshot.profile.currentLongitude === "number"
+        ) {
+          void identifyResponderSector(
+            snapshot.profile.currentLatitude,
+            snapshot.profile.currentLongitude,
+          );
+        }
+      }
+      setGeoGeofences(snapshot.geofences);
+      setGeoVillages(snapshot.villages);
+      setGeoClusters(snapshot.clusters);
       setAssignments(snapshot.assignments);
       setAssignmentsError(snapshot.assignmentsError);
       if (snapshot.feedback) setFeedback(snapshot.feedback);
     } finally {
       setLoading(false);
     }
-  }, [fetchResponderSnapshot, isDemo]);
+  }, [fetchResponderSnapshot, identifyResponderSector, isDemo]);
 
   useEffect(() => {
     if (isDemo) return;
     let active = true;
     void fetchResponderSnapshot().then((snapshot) => {
       if (!active) return;
-      if (snapshot.profile) setProfile(snapshot.profile);
+      if (snapshot.profile) {
+        setProfile(snapshot.profile);
+        if (
+          typeof snapshot.profile.currentLatitude === "number" &&
+          typeof snapshot.profile.currentLongitude === "number"
+        ) {
+          void identifyResponderSector(
+            snapshot.profile.currentLatitude,
+            snapshot.profile.currentLongitude,
+          );
+        }
+      }
+      setGeoGeofences(snapshot.geofences);
+      setGeoVillages(snapshot.villages);
+      setGeoClusters(snapshot.clusters);
       setAssignments(snapshot.assignments);
       setAssignmentsError(snapshot.assignmentsError);
       if (snapshot.feedback) setFeedback(snapshot.feedback);
@@ -238,7 +382,7 @@ export function ResponderWorkspace({
     return () => {
       active = false;
     };
-  }, [fetchResponderSnapshot, isDemo, realtime.lastAssignmentSignalAt]);
+  }, [fetchResponderSnapshot, identifyResponderSector, isDemo, realtime.lastAssignmentSignalAt]);
 
   const activeAssignments = useMemo(
     () => assignments.filter((a) => ACTIVE_ASSIGNMENT_STATES.has(a.status)),
@@ -257,7 +401,7 @@ export function ResponderWorkspace({
       setFeedback({
         tone: "warning",
         message:
-          "Demo Mode active: shift availability updates require an authenticated PostgreSQL Responder session.",
+          "Demo Mode active: shift availability updates require a signed-in Responder account.",
       });
       return;
     }
@@ -312,7 +456,7 @@ export function ResponderWorkspace({
       setFeedback({
         tone: "warning",
         message:
-          "Demo Mode active: assignment lifecycle updates require an authenticated PostgreSQL Responder session.",
+          "Demo Mode active: assignment lifecycle updates require a signed-in Responder account.",
       });
       return;
     }
@@ -326,7 +470,12 @@ export function ResponderWorkspace({
           method: "PATCH",
           credentials: "include",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ status: nextStatus }),
+          body: JSON.stringify({
+            status: nextStatus,
+            ...(nextStatus === "REJECTED" && rejectReason
+              ? { rejectionReason: rejectReason }
+              : {}),
+          }),
         },
       );
       const data = (await res.json().catch(() => null)) as {
@@ -363,6 +512,20 @@ export function ResponderWorkspace({
             incidentId: assignment.incidentId,
           });
         }
+      }
+
+      if (nextStatus === "COMPLETED") {
+        setWatchEnabled(false);
+        setTrackingConsent(false);
+        if (realtime.socketState === "connected" && profile) {
+          await realtime.emitResponderStatus({
+            status: "available",
+            activeDuty: true,
+            trackingConsent: false,
+            reason: "Automatic GPS stop on assignment completion",
+          });
+        }
+        setLastGpsAck("Assignment completed — live GPS stream automatically stopped.");
       }
 
       setFeedback({
@@ -418,6 +581,8 @@ export function ResponderWorkspace({
         trackingStatus,
       });
 
+      void identifyResponderSector(latitude, longitude);
+
       if (ack.ok) {
         setLastGpsAck(
           `Sent (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) ±${Math.round(accuracyMeters)}m at ${new Date().toLocaleTimeString()}`,
@@ -428,7 +593,7 @@ export function ResponderWorkspace({
         );
       }
     },
-    [primaryAssignment?.id, primaryAssignment?.status, realtime, trackingConsent],
+    [identifyResponderSector, primaryAssignment?.id, primaryAssignment?.status, realtime, trackingConsent],
   );
 
   // Optional browser geolocation stream when responder enables both consent & watch
@@ -571,14 +736,34 @@ export function ResponderWorkspace({
           </h1>
           <p className="mt-1.5 text-[14px] text-text-secondary max-w-2xl">
             {profile
-              ? `${profile.user?.name ?? session?.user.fullName} · ${profile.designation ?? "Rapid Response Unit"}`
-              : "Manage live duty availability, active dispatches, consent-gated GPS telemetry, and road obstruction reports."}
+              ? `${profile.user?.name ?? session?.user.fullName} · ${profile.designation ?? "Rapid Response Unit"} — Set duty status, share live GPS when active, and update dispatch milestones.`
+              : "Set duty availability, enable live GPS sharing, and accept or update active dispatches."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isDemo && (
-            <SampleDataNotice label="Demo Mode · Live responder APIs disabled" />
+            <SampleDataNotice label="Demo Mode · Sample responder preview" />
+          )}
+          <StatusBadge
+            tone={isOnline ? "success" : "critical"}
+          >
+            {isOnline ? (
+              <span className="inline-flex items-center gap-1">
+                <Wifi className="h-3 w-3" /> Online
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <WifiOff className="h-3 w-3" /> Offline
+              </span>
+            )}
+          </StatusBadge>
+          {batteryPct !== null && (
+            <StatusBadge tone={batteryPct <= 20 ? "warning" : "neutral"}>
+              <span className="inline-flex items-center gap-1">
+                <BatteryCharging className="h-3 w-3" /> {batteryPct}%
+              </span>
+            </StatusBadge>
           )}
           <StatusBadge
             tone={
@@ -590,7 +775,9 @@ export function ResponderWorkspace({
             }
             showDot
           >
-            Realtime: {realtime.socketState}
+            {realtime.socketState === "connected"
+              ? "Live Sync Active"
+              : `Status: ${realtime.socketState}`}
           </StatusBadge>
           {profile ? (
             <StatusBadge
@@ -624,6 +811,147 @@ export function ResponderWorkspace({
             <span className="font-medium text-foreground">{feedback.message}</span>
             <StatusBadge tone={feedback.tone}>{feedback.tone}</StatusBadge>
           </div>
+        </SurfaceCard>
+      ) : null}
+
+      {section !== "history" &&
+      (activeAssignments.length > 0 ||
+        geoGeofences.length > 0 ||
+        geoVillages.length > 0 ||
+        Boolean(
+          liveSelfLocation ||
+            (profile?.currentLatitude && profile?.currentLongitude),
+        )) ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-foreground">
+                Patrol Navigation Map, Alert Zones &amp; Route Hazards
+              </h2>
+              <p className="text-[12px] text-text-secondary">
+                {activeAssignments.length} assigned target(s) · {geoGeofences.length} alert/buffer zone(s) · {geoVillages.length} village(s) · {realtime.routeObstructions.length} reported road obstruction(s)
+              </p>
+            </div>
+            {reverseGeo && (
+              <div className="rounded-lg border border-primary/25 bg-primary-soft/30 px-2.5 py-1 text-[11px] text-foreground">
+                <span className="font-semibold text-primary">
+                  {reverseGeo.villageName}
+                </span>{" "}
+                · {reverseGeo.districtName} · {reverseGeo.divisionName}
+              </div>
+            )}
+          </div>
+          <OdishaLeafletMap
+            incidents={activeAssignments
+              .filter((a) => a.incident)
+              .map((a) => ({
+                id: a.incident!.id,
+                lat: a.incident!.latitude,
+                lng: a.incident!.longitude,
+                label: `${a.incident!.title} (${a.incident!.village ?? a.incident!.district ?? "Assigned Sector"})`,
+                riskLevel:
+                  a.incident!.riskLevel === "CRITICAL"
+                    ? "CRITICAL"
+                    : a.incident!.riskLevel === "HIGH"
+                      ? "HIGH"
+                      : a.incident!.riskLevel === "LOW"
+                        ? "LOW"
+                        : "MODERATE",
+              }))}
+            responders={
+              liveSelfLocation || (profile?.currentLatitude && profile?.currentLongitude)
+                ? [
+                    {
+                      id: profile?.id ?? "self",
+                      lat: liveSelfLocation?.latitude ?? profile!.currentLatitude!,
+                      lng: liveSelfLocation?.longitude ?? profile!.currentLongitude!,
+                      label: profile?.user?.name ?? "Your Unit",
+                      isLive: Boolean(liveSelfLocation),
+                    },
+                  ]
+                : []
+            }
+            geofences={geoGeofences.map((gf) => ({
+              id: gf.id,
+              name: gf.name,
+              lat: gf.center?.latitude,
+              lng: gf.center?.longitude,
+              radiusMeters: gf.radiusMeters,
+              polygonRing: gf.polygonRing,
+              zoneType: gf.zoneType,
+              dynamicLevel: gf.dynamicZoneLevel,
+            }))}
+            villages={geoVillages.map((v) => ({
+              id: v.id,
+              name: v.name,
+              center: v.center,
+              population: v.population,
+            }))}
+            clusters={geoClusters.map((c) => ({
+              id: c.id,
+              centroid: c.centroid,
+              radiusMeters: c.radiusMeters,
+              incidentCount: c.incidentCount,
+              verifiedCount: c.verifiedCount,
+              status: c.status,
+            }))}
+            obstructions={realtime.routeObstructions.map((o) => ({
+              id: o.eventId,
+              description: o.description,
+              severity: o.severity,
+              lat: o.latitude,
+              lng: o.longitude,
+            }))}
+            responderRoutes={
+              (liveSelfLocation || (profile?.currentLatitude && profile?.currentLongitude))
+                ? activeAssignments
+                    .filter((a) => a.incident)
+                    .map((a) => ({
+                      id: `route-${a.id}`,
+                      responderLabel: profile?.user?.name ?? "Your Unit",
+                      incidentLabel: a.incident!.title,
+                      coordinates: [
+                        [
+                          liveSelfLocation?.latitude ?? profile!.currentLatitude!,
+                          liveSelfLocation?.longitude ?? profile!.currentLongitude!,
+                        ],
+                        [a.incident!.latitude, a.incident!.longitude],
+                      ],
+                    }))
+                : []
+            }
+            showCorridors
+            onMapClick={({ lat, lng }) => {
+              setManualLat(lat.toFixed(5));
+              setManualLng(lng.toFixed(5));
+              void identifyResponderSector(lat, lng);
+            }}
+            heightClass="h-[280px]"
+          />
+          {realtime.geofenceTransitions.length > 0 && (
+            <div className="space-y-1 text-[12px]">
+              {realtime.geofenceTransitions.slice(0, 3).map((gt) => (
+                <p key={gt.eventId} className="text-primary flex items-center gap-1.5">
+                  <LocateFixed className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Geofence {gt.transition}: <strong>{gt.zoneName}</strong> ({gt.zoneType ?? "zone"}) — advisory patrol awareness
+                  </span>
+                </p>
+              ))}
+            </div>
+          )}
+          {realtime.routeObstructions.length > 0 && (
+            <div className="space-y-1 text-[12px]">
+              {realtime.routeObstructions.slice(0, 3).map((obs) => (
+                <p key={obs.eventId} className="text-warning flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    [{obs.severity.toUpperCase()}] {obs.description}
+                  </span>
+                </p>
+              ))}
+            </div>
+          )}
         </SurfaceCard>
       ) : null}
 
@@ -718,8 +1046,7 @@ export function ResponderWorkspace({
 
             {realtime.socketState !== "connected" && (
               <p className="text-[12px] text-warning">
-                Realtime Socket.IO transport is {realtime.socketState}. Live
-                telemetry broadcasts require an active Socket.IO connection.
+                Live GPS connection is {realtime.socketState}. Reconnect to stream live position updates to command officers.
               </p>
             )}
 
@@ -769,17 +1096,33 @@ export function ResponderWorkspace({
             ) : null}
             {liveSelfLocation ? (
               <div className="flex flex-wrap items-center gap-2 text-[12px] text-text-muted">
-                <StatusBadge
-                  tone={liveSelfLocation.isStale ? "warning" : "success"}
-                >
-                  {liveSelfLocation.isStale ? "Stale telemetry" : "Live GPS"}
-                </StatusBadge>
+                {(() => {
+                  const ageSeconds = Math.max(
+                    0,
+                    Math.round((nowTickMs - Date.parse(liveSelfLocation.recordedAt)) / 1000),
+                  );
+                  const isStaleNow =
+                    liveSelfLocation.isStale ||
+                    (Number.isFinite(ageSeconds) && ageSeconds > 90);
+                  return (
+                    <StatusBadge tone={isStaleNow ? "warning" : "success"}>
+                      {isStaleNow ? `Stale GPS (${ageSeconds}s old)` : "Live GPS"}
+                    </StatusBadge>
+                  );
+                })()}
                 <span className="font-mono gs-tabular">
                   {liveSelfLocation.latitude.toFixed(5)},{" "}
                   {liveSelfLocation.longitude.toFixed(5)} ·{" "}
                   {new Date(liveSelfLocation.recordedAt).toLocaleTimeString()}
                 </span>
               </div>
+            ) : null}
+            {reverseGeo ? (
+              <p className="text-[11px] text-text-secondary">
+                Identified Sector: <strong className="text-foreground">{reverseGeo.villageName}</strong> ·{" "}
+                {reverseGeo.districtName} · <strong className="text-primary">{reverseGeo.divisionName}</strong>{" "}
+                ({reverseGeo.source}, {new Date(reverseGeo.recordedAtIso).toLocaleTimeString()})
+              </p>
             ) : null}
           </SurfaceCard>
         </div>
@@ -814,7 +1157,7 @@ export function ResponderWorkspace({
           ) : activeAssignments.length === 0 ? (
             <p className="text-[13px] text-text-secondary">
               {isDemo
-                ? "Demo Mode: live assignment dispatches are queried from PostgreSQL in authenticated sessions."
+                ? "Demo Mode: live assignment dispatches are shown for authenticated Responder sessions."
                 : "No active assignments right now. Stay AVAILABLE to receive officer dispatches."}
             </p>
           ) : (
@@ -976,7 +1319,7 @@ export function ResponderWorkspace({
               onClick={() => void handleReportObstruction()}
               className="gs-btn-secondary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
             >
-              Emit Road Obstruction Event
+              Report Road Obstruction
             </button>
             {obstructionStatus ? (
               <span className="text-[12px] text-text-secondary">

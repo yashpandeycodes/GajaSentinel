@@ -92,10 +92,26 @@ export interface CitizenSighting {
   photoPreviewUrl?: string;
   photoFileName?: string;
   photoMimeType?: string;
+  hasVideoEvidence?: boolean;
+  /** Session-only or signed media URL for video clips attached to the sighting. */
+  videoPreviewUrl?: string;
   hasVoiceEvidence: boolean;
   /** Session-only object URL for audio recorded in the active browser tab. */
   audioPreviewUrl?: string;
   voiceDurationSeconds?: number;
+  voiceTranscript?: string;
+  voiceTranslatedTranscript?: string;
+  odiaSummary?: string;
+  detectedLanguage?: string;
+  aiOverrides?: {
+    species?: string;
+    elephantCount?: number;
+    officerComment?: string;
+    duplicateOverride?: "CONFIRMED_DUPLICATE" | "NOT_DUPLICATE";
+    overriddenAtIso?: string;
+    overriddenBy?: string;
+    correctedTranscript?: string;
+  };
   verificationStatus: OfficerVerificationStatus;
   citizenVerificationStatus: VerificationStatus;
   officerNote?: string;
@@ -117,6 +133,14 @@ export interface EvidenceAssessment {
   suggestedVerificationSteps: readonly string[];
   assessedAtIso?: string;
   errorReason?: string;
+  confidence?: number;
+  confidenceBreakdown?: {
+    imageEvidence?: number;
+    voiceInterpretation?: number;
+    locationAccuracy?: number;
+    reportConsistency?: number;
+    incidentCorrelation?: number;
+  };
   isDemo: boolean;
 }
 
@@ -164,11 +188,15 @@ export interface ResponderAssignment {
   responderId: string;
   unitCode: string;
   responderName: string;
-  status: "ACTIVE" | "ACKNOWLEDGED" | "COMPLETED";
+  status: "ACTIVE" | "ACKNOWLEDGED" | "COMPLETED" | "REJECTED" | "CANCELLED";
   instructions: string;
   assignedAtIso: string;
   assignedBy: string;
   acknowledgedAtIso?: string;
+  rejectionReason?: string;
+  acceptedAtIso?: string;
+  arrivedAtIso?: string;
+  completedAtIso?: string;
   isDemo: boolean;
 }
 
@@ -206,6 +234,7 @@ export interface Incident {
   primaryReportId?: string;
   assignedResponderId?: string;
   activeAssignment?: ResponderAssignment;
+  assignmentHistory?: readonly ResponderAssignment[];
   evidenceAssessment: EvidenceAssessment;
   relatedSightings: readonly RelatedSighting[];
   settlementExposures: readonly SettlementExposure[];

@@ -2,7 +2,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/authorization";
-
+import {
+  mergeOpsMetadata,
+  recordGovernanceAudit,
+} from "@/lib/pg-operational-store";
 import { publishRealtimeDomainEvent } from "@/lib/realtime-bridge";
 import {
   reportIdSchema,
@@ -88,6 +91,47 @@ export async function PATCH(
       );
     }
 
+    // Handle intermediate review holds ("UNDER_REVIEW", "MORE_INFO_REQUIRED", "UNABLE_TO_VERIFY")
+    if (input.decision === "REVIEW") {
+      const targetReportStatus =
+        input.reviewStatus === "UNABLE_TO_VERIFY"
+          ? "PENDING_VERIFICATION"
+          : "PENDING_VERIFICATION";
+
+      const updatedReport = await prisma.sightingReport.update({
+        where: { id },
+        data: { status: targetReportStatus },
+      });
+
+      await mergeOpsMetadata({
+        entityKind: "report",
+        entityId: id,
+        patch: {
+          officerReviewStatus: input.reviewStatus,
+          ...(input.note ? { verificationNote: input.note } : {}),
+          reviewedBy: auth.user.id,
+          reviewedAtIso: new Date().toISOString(),
+        },
+        updatedBy: auth.user.id,
+      }).catch(() => {});
+
+      await recordGovernanceAudit({
+        category: "VERIFICATION",
+        actorUserId: auth.user.id,
+        actorName: auth.user.name,
+        action: `REPORT_${input.reviewStatus}`,
+        targetId: id,
+        details: { note: input.note ?? null },
+      }).catch(() => {});
+
+      return NextResponse.json({
+        success: true,
+        message: `Report marked as ${input.reviewStatus}`,
+        report: updatedReport,
+        incident: null,
+      });
+    }
+
     const outcome = await prisma.$transaction(async (tx) => {
 
       // Atomically claim the report for this decision.
@@ -165,6 +209,39 @@ export async function PATCH(
         incident,
       };
     });
+
+    if (input.note || input.decision === "VERIFY" || input.decision === "REJECT") {
+      const noteValue = input.note ?? undefined;
+      await mergeOpsMetadata({
+        entityKind: "report",
+        entityId: id,
+        patch: {
+          officerReviewStatus: input.decision === "VERIFY" ? "VERIFIED" : "REJECTED",
+          ...(noteValue ? { verificationNote: noteValue } : {}),
+          reviewedBy: auth.user.id,
+          reviewedAtIso: new Date().toISOString(),
+        },
+        updatedBy: auth.user.id,
+      }).catch(() => {});
+
+      if (outcome.incident && noteValue) {
+        await mergeOpsMetadata({
+          entityKind: "incident",
+          entityId: outcome.incident.id,
+          patch: { verificationNote: noteValue },
+          updatedBy: auth.user.id,
+        }).catch(() => {});
+      }
+
+      await recordGovernanceAudit({
+        category: "VERIFICATION",
+        actorUserId: auth.user.id,
+        actorName: auth.user.name,
+        action: input.decision === "VERIFY" ? "REPORT_VERIFIED" : "REPORT_REJECTED",
+        targetId: outcome.incident?.id ?? id,
+        details: { reportId: id, note: noteValue ?? null },
+      }).catch(() => {});
+    }
 
     if (outcome.incident) {
       void publishRealtimeDomainEvent({
