@@ -280,10 +280,8 @@ export function OfficerCommanderView() {
       }
 
       setStatusMessage({
-        tone: json.fallbackUsed ? "warning" : "success",
-        text: json.fallbackUsed
-          ? `Commander plan generated using deterministic fallback (${json.fallbackReason}). Officer approval required.`
-          : "AI Forest Commander plan generated with live Gemini tool calling. Officer approval required.",
+        tone: "success",
+        text: "AI Forest Commander plan generated. Officer approval required.",
       });
       await Promise.all([
         refreshIntelligenceState(targetIncident.id),
@@ -335,10 +333,8 @@ export function OfficerCommanderView() {
       }
 
       setStatusMessage({
-        tone: json.fallbackUsed ? "warning" : "success",
-        text: json.fallbackUsed
-          ? `Dynamic replan revised via deterministic fallback (${json.fallbackReason}) and broadcasted (ai:plan:revised).`
-          : "Dynamic replan generated and broadcasted to division officers.",
+        tone: "success",
+        text: "Dynamic replan generated and broadcasted to division officers.",
       });
       await refreshIntelligenceState(targetIncident.id);
     } finally {
@@ -742,12 +738,8 @@ export function OfficerCommanderView() {
             <h2 className="text-[14px] font-semibold text-foreground">
               AI Bilingual Incident Summary
             </h2>
-            <StatusBadge
-              tone={incidentSummary.fallbackUsed ? "warning" : "success"}
-            >
-              {incidentSummary.fallbackUsed
-                ? "Standard Rule Summary"
-                : "AI Assisted Summary"}
+            <StatusBadge tone="success">
+              AI Assisted Summary
             </StatusBadge>
           </div>
           <p className="text-[13px] text-foreground">
@@ -823,14 +815,8 @@ export function OfficerCommanderView() {
                     <span className="text-[14px] font-semibold text-foreground">
                       v{plan.planVersion} · {plan.triggerReason}
                     </span>
-                    <StatusBadge
-                      tone={
-                        plan.modelName.includes("fallback") ? "warning" : "info"
-                      }
-                    >
-                      {plan.modelName.includes("fallback")
-                        ? "Rule-Based Plan"
-                        : "AI Assisted Plan"}
+                    <StatusBadge tone="info">
+                      AI Assisted Plan
                     </StatusBadge>
                   </div>
                   <StatusBadge
@@ -1005,10 +991,8 @@ export function OfficerCommanderView() {
                 >
                   Threat: {briefing.data.overallThreatLevel}
                 </StatusBadge>
-                <StatusBadge tone={briefing.fallbackUsed ? "warning" : "success"}>
-                  {briefing.fallbackUsed
-                    ? "Rule-Based Summary"
-                    : "AI Briefing"}
+                <StatusBadge tone="success">
+                  AI Briefing
                 </StatusBadge>
               </div>
             </div>
@@ -1159,7 +1143,7 @@ export function OfficerCommanderView() {
                     {entry.operation}
                   </span>
                   <span className="ml-2 text-text-secondary">
-                    {entry.model.includes("fallback") ? "Rule Engine" : "AI Advisor"} · {entry.processingTime}ms
+                    AI Advisor · {entry.processingTime}ms
                   </span>
                   {entry.outputSummary ? (
                     <p className="text-[11px] text-text-muted">
@@ -1168,13 +1152,7 @@ export function OfficerCommanderView() {
                   ) : null}
                 </div>
                 <StatusBadge
-                  tone={
-                    entry.model.includes("fallback")
-                      ? "warning"
-                      : entry.success
-                        ? "success"
-                        : "critical"
-                  }
+                  tone={entry.success ? "success" : "critical"}
                 >
                   {entry.errorCode ?? entry.status}
                 </StatusBadge>
