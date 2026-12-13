@@ -429,6 +429,16 @@ html.dark .gs-btn-secondary:active:not(:disabled) {
   }
 }
 
+@keyframes gsCorridorTrace {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.gs-corridor-trace {
+  animation: gsCorridorTrace 3.6s linear infinite;
+}
+
 @keyframes gs-radar-spin {
   from {
     transform: rotate(0deg);
