@@ -403,9 +403,35 @@ export function AdminUsersView() {
                         </select>
                       </td>
                       <td className="py-2.5 pr-4 text-text-secondary">
-                        {user.responderProfile
-                          ? `${user.responderProfile.division ?? "Odisha Forest Division"} (${user.responderProfile.status})`
-                          : "—"}
+                        {user.role === "RESPONDER" || user.responderProfile ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              aria-label={`Division for ${user.name}`}
+                              defaultValue={
+                                user.responderProfile?.division ?? "Odisha Forest Division"
+                              }
+                              disabled={busy || isDemo}
+                              onBlur={(e) => {
+                                const val = e.target.value.trim();
+                                const prev =
+                                  user.responderProfile?.division ??
+                                  "Odisha Forest Division";
+                                if (val.length >= 2 && val !== prev) {
+                                  void handleUpdateUser(user.id, { division: val });
+                                }
+                              }}
+                              className="gs-surface-recessed h-8 w-44 rounded-lg px-2 text-[12px] text-foreground"
+                            />
+                            {user.responderProfile?.status ? (
+                              <span className="text-[11px] text-text-muted">
+                                ({user.responderProfile.status})
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="py-2.5 pr-4">
                         <StatusBadge tone={user.isActive ? "success" : "warning"}>

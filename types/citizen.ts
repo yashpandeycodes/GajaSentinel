@@ -63,6 +63,9 @@ export interface SightingVoiceEvidence {
   previewUrl: string;
   durationSeconds: number;
   mimeType: string;
+  fileName?: string;
+  fileSizeBytes?: number;
+  source?: "MICROPHONE" | "FILE_UPLOAD";
 }
 
 export interface SightingVideoEvidence {
@@ -113,6 +116,15 @@ export interface SightingReport {
 
 export type SafetyAlertSeverity = "HIGH" | "ADVISORY" | "RESOLVED";
 
+export type AlertAckResponseType = "RECEIVED" | "UNDERSTOOD" | "NEED_ASSISTANCE";
+
+export interface AlertAckStats {
+  received: number;
+  understood: number;
+  needAssistance: number;
+  total: number;
+}
+
 export interface SafetyAlert {
   id: string;
   severity: SafetyAlertSeverity;
@@ -126,10 +138,25 @@ export interface SafetyAlert {
   isDemo: boolean;
   acknowledgedByUser?: boolean;
   acknowledgedAtIso?: string;
+  odiaTitle?: string;
+  odiaMessage?: string;
+  affectedVillages?: string[];
+  expiryIso?: string;
+  status?: "ACTIVE" | "CANCELLED";
+  ackResponseType?: AlertAckResponseType;
+  myResponseType?: AlertAckResponseType;
+  ackStats?: AlertAckStats;
 }
 
 export interface SubmissionResult {
   report: SightingReport;
   isDemo: boolean;
   notice: string;
+  voiceTranscript?: string;
+  voiceTranslatedSummary?: string;
+  voiceOdiaSummary?: string;
+  voiceDetectedLanguage?: string;
+  imageAssessmentSummary?: string;
 }
+
+export type SubmissionConfirmationData = SubmissionResult;

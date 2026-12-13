@@ -105,6 +105,14 @@ type AdminOverviewResponse = {
       success: boolean;
       createdAt: string;
     }>;
+    governanceAudits?: Array<{
+      id: string;
+      category: string;
+      actorName: string | null;
+      action: string;
+      targetId: string | null;
+      createdAt: string;
+    }>;
   };
 };
 
@@ -112,7 +120,8 @@ export function AdminDashboardView() {
   const realtime = useRealtime();
   const [summary, setSummary] = useState<AdminSummaryResponse | null>(null);
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
-  const [auditTab, setAuditTab] = useState<"assignments" | "ai">("assignments");
+  const [auditTab, setAuditTab] = useState<"assignments" | "ai" | "governance">("assignments");
+  const [auditSearch, setAuditSearch] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -331,36 +340,90 @@ export function AdminDashboardView() {
             </h2>
           </div>
 
-          <div className="gs-surface-recessed inline-flex rounded-xl p-1">
-            <button
-              type="button"
-              onClick={() => setAuditTab("assignments")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[12px] font-medium transition-colors ${
-                auditTab === "assignments"
-                  ? "bg-surface text-foreground shadow-sm"
-                  : "text-text-secondary hover:text-foreground"
-              }`}
-            >
-              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
-              Assignments ({assignmentsAudit.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuditTab("ai")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[12px] font-medium transition-colors ${
-                auditTab === "ai"
-                  ? "bg-surface text-foreground shadow-sm"
-                  : "text-text-secondary hover:text-foreground"
-              }`}
-            >
-              <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" />
-              AI Recommendations &amp; Analyses (
-              {commanderPlans.length + persistedAnalyses.length + operationAudits.length})
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={auditSearch}
+              onChange={(e) => setAuditSearch(e.target.value)}
+              placeholder="Filter audit records..."
+              className="gs-surface-recessed h-8 rounded-lg px-2.5 text-[12px] text-foreground"
+            />
+            <div className="gs-surface-recessed inline-flex rounded-xl p-1">
+              <button
+                type="button"
+                onClick={() => setAuditTab("assignments")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[12px] font-medium transition-colors ${
+                  auditTab === "assignments"
+                    ? "bg-surface text-foreground shadow-sm"
+                    : "text-text-secondary hover:text-foreground"
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+                Assignments ({assignmentsAudit.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditTab("ai")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[12px] font-medium transition-colors ${
+                  auditTab === "ai"
+                    ? "bg-surface text-foreground shadow-sm"
+                    : "text-text-secondary hover:text-foreground"
+                }`}
+              >
+                <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" />
+                AI Audits (
+                {commanderPlans.length + persistedAnalyses.length + operationAudits.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditTab("governance")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[12px] font-medium transition-colors ${
+                  auditTab === "governance"
+                    ? "bg-surface text-foreground shadow-sm"
+                    : "text-text-secondary hover:text-foreground"
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Governance ({overview?.audits?.governanceAudits?.length ?? 0})
+              </button>
+            </div>
           </div>
         </div>
 
-        {auditTab === "assignments" ? (
+        {auditTab === "governance" ? (
+          <div className="space-y-2 text-[12px]">
+            {(overview?.audits?.governanceAudits ?? [])
+              .filter(
+                (g) =>
+                  !auditSearch.trim() ||
+                  `${g.category} ${g.action} ${g.actorName ?? ""} ${g.targetId ?? ""}`
+                    .toLowerCase()
+                    .includes(auditSearch.trim().toLowerCase()),
+              )
+              .map((g) => (
+                <div
+                  key={g.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-secondary/40 px-3 py-2"
+                >
+                  <div>
+                    <span className="font-semibold text-foreground">{g.action}</span>
+                    <span className="ml-2 text-[11px] text-text-secondary">
+                      {g.category} · by {g.actorName ?? "Admin"}
+                      {g.targetId ? ` · Target ${g.targetId.slice(0, 12)}` : ""}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] text-text-muted">
+                    {new Date(g.createdAt).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            {(overview?.audits?.governanceAudits?.length ?? 0) === 0 && (
+              <p className="text-[13px] text-text-secondary">
+                No RBAC, operational area, settings, or verification governance events logged yet.
+              </p>
+            )}
+          </div>
+        ) : auditTab === "assignments" ? (
           assignmentsAudit.length === 0 ? (
             <p className="text-[13px] text-text-secondary">
               No patrol assignments logged yet.

@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
+  ArrowLeftRight,
   BrainCircuit,
   CheckCircle2,
   FileText,
@@ -13,6 +15,7 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
+import { ActionConfirmationDialog } from "@/components/officer/action-confirmation-dialog";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useOperations } from "@/hooks/use-operations";
@@ -24,6 +27,8 @@ type ForestPlanDto = {
   incidentId: string;
   divisionId: string;
   planVersion: number;
+  supersedesPlanId?: string;
+  supersededByPlanId?: string;
   triggerReason: string;
   modelName: string;
   approvalStatus: "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "MODIFIED" | "SUPERSEDED";
@@ -31,6 +36,9 @@ type ForestPlanDto = {
   priority: string;
   confirmedFacts: string[];
   uncertainties: string[];
+  unresolvedConcerns?: string[];
+  resourceConstraints?: string[];
+  suggestedOfficerActions?: string[];
   recommendedTeams: Array<{
     teamId: string;
     teamName?: string;
@@ -38,6 +46,11 @@ type ForestPlanDto = {
     routeSummary?: string;
     estimatedEtaMinutes?: number;
     suitabilityScore?: number;
+  }>;
+  alternativeTeams?: Array<{
+    teamId: string;
+    teamName?: string;
+    reason?: string;
   }>;
   communityAlertDraft?: {
     language: string;
@@ -101,6 +114,23 @@ type AuditBundleDto = {
     status: string;
     summary?: string | null;
     createdAt: string;
+  }>;
+  commanderAudits?: Array<{
+    planId: string;
+    incidentId: string;
+    divisionId: string;
+    planVersion: number;
+    triggerReason: string;
+    modelName: string;
+    approvalStatus: string;
+    updatedAt: string;
+    officerDecisions?: Array<{
+      decision: string;
+      officerName?: string;
+      notes?: string;
+      rejectionReason?: string;
+      decidedAt: string;
+    }>;
   }>;
   geminiStatus?: {
     configured: boolean;
@@ -316,26 +346,41 @@ export function OfficerCommanderView() {
     }
   };
 
+  const [pendingDecisionDialog, setPendingDecisionDialog] = useState<{
+    planId: string;
+    decision: "APPROVED" | "REJECTED" | "MODIFIED";
+  } | null>(null);
+
   const handlePlanDecision = async (
     planId: string,
-    decision: "APPROVED" | "REJECTED",
+    decision: "APPROVED" | "REJECTED" | "MODIFIED",
+    commentText?: string,
   ) => {
     setBusyAction(`decision:${planId}`);
     try {
+      const cleanComment = commentText?.trim();
       const res = await fetch(API_ENDPOINTS.ai.commanderDecision(planId), {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
-          decision === "APPROVED"
+          decision === "REJECTED"
             ? {
-                decision: "APPROVED",
-                notes: "Approved by Forest Officer from Intelligence console.",
-              }
-            : {
                 decision: "REJECTED",
-                rejectionReason: "Officer requested updated patrol allocation.",
-              },
+                rejectionReason:
+                  cleanComment || "Officer requested updated patrol allocation.",
+              }
+            : decision === "MODIFIED"
+              ? {
+                  decision: "MODIFIED",
+                  notes:
+                    cleanComment || "Officer modified operational response parameters.",
+                }
+              : {
+                  decision: "APPROVED",
+                  notes:
+                    cleanComment || "Approved by Forest Officer from Intelligence console.",
+                },
         ),
       });
       const json = (await res.json().catch(() => null)) as {
@@ -351,8 +396,9 @@ export function OfficerCommanderView() {
       }
       setStatusMessage({
         tone: "success",
-        text: `Plan ${planId} marked ${decision}.`,
+        text: `Plan ${planId} marked ${decision} and recorded in AI audit trail.`,
       });
+      setPendingDecisionDialog(null);
       await refreshIntelligenceState(targetIncidentId);
     } finally {
       setBusyAction(null);
@@ -718,12 +764,57 @@ export function OfficerCommanderView() {
         </SurfaceCard>
       ) : null}
 
-      {/* Commander & Replan History with Officer Approval */}
+      {/* Commander & Replan History with Officer Approval & Old-vs-New Diff */}
       {plans.length > 0 ? (
-        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
-          <h2 className="text-[15px] font-semibold text-foreground">
-            Commander Plans &amp; Replan Revisions ({plans.length})
-          </h2>
+        <SurfaceCard elevation="raised" padding="md" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Commander Plans &amp; Replan Revisions ({plans.length})
+            </h2>
+            {plans.length >= 2 && (
+              <StatusBadge tone="info">
+                Comparing v{plans[1].planVersion} vs. v{plans[0].planVersion}
+              </StatusBadge>
+            )}
+          </div>
+
+          {plans.length >= 2 && (
+            <div className="rounded-xl border border-primary/25 bg-primary-soft/20 p-3.5 space-y-2">
+              <div className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+                <ArrowLeftRight className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>
+                  Dynamic Replan Comparison: v{plans[1].planVersion} ({plans[1].triggerReason}) → v{plans[0].planVersion} ({plans[0].triggerReason})
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-[12px]">
+                <div className="rounded-lg border border-border bg-surface p-2.5 space-y-1">
+                  <p className="font-semibold text-text-secondary">
+                    Previous Plan v{plans[1].planVersion} ({plans[1].approvalStatus})
+                  </p>
+                  <p className="text-foreground">{plans[1].situationSummary}</p>
+                  <p className="text-text-muted">
+                    Teams:{" "}
+                    {plans[1].recommendedTeams
+                      .map((t) => t.teamName ?? t.teamId)
+                      .join(", ") || "None"}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-primary/35 bg-surface p-2.5 space-y-1">
+                  <p className="font-semibold text-primary">
+                    Revised Plan v{plans[0].planVersion} ({plans[0].approvalStatus})
+                  </p>
+                  <p className="text-foreground">{plans[0].situationSummary}</p>
+                  <p className="text-text-secondary">
+                    Updated Teams:{" "}
+                    {plans[0].recommendedTeams
+                      .map((t) => `${t.teamName ?? t.teamId}${t.suitabilityScore !== undefined ? ` (${t.suitabilityScore})` : ""}`)
+                      .join(", ") || "None"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3">
             {plans.map((plan) => (
               <div
@@ -774,6 +865,33 @@ export function OfficerCommanderView() {
                   </div>
                 ) : null}
 
+                {(plan.confirmedFacts.length > 0 || plan.uncertainties.length > 0 || (plan.unresolvedConcerns?.length ?? 0) > 0) && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
+                    {plan.confirmedFacts.length > 0 && (
+                      <div className="rounded-md bg-surface/70 p-2">
+                        <p className="font-semibold text-foreground">Confirmed Facts</p>
+                        <ul className="mt-1 list-disc pl-4 text-text-secondary space-y-0.5">
+                          {plan.confirmedFacts.slice(0, 4).map((f, idx) => (
+                            <li key={idx}>{f}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {(plan.uncertainties.length > 0 || (plan.unresolvedConcerns?.length ?? 0) > 0) && (
+                      <div className="rounded-md bg-surface/70 p-2">
+                        <p className="font-semibold text-warning">Uncertainties &amp; Unresolved</p>
+                        <ul className="mt-1 list-disc pl-4 text-text-secondary space-y-0.5">
+                          {[...plan.uncertainties, ...(plan.unresolvedConcerns ?? [])]
+                            .slice(0, 4)
+                            .map((u, idx) => (
+                              <li key={idx}>{u}</li>
+                            ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {plan.communityAlertDraft ? (
                   <p className="text-[12px] text-text-secondary rounded-md border border-border/60 bg-surface p-2">
                     <span className="font-medium text-foreground">
@@ -789,7 +907,10 @@ export function OfficerCommanderView() {
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() =>
-                        void handlePlanDecision(plan.planId, "APPROVED")
+                        setPendingDecisionDialog({
+                          planId: plan.planId,
+                          decision: "APPROVED",
+                        })
                       }
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
                     >
@@ -800,13 +921,44 @@ export function OfficerCommanderView() {
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() =>
-                        void handlePlanDecision(plan.planId, "REJECTED")
+                        setPendingDecisionDialog({
+                          planId: plan.planId,
+                          decision: "MODIFIED",
+                        })
                       }
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-60"
+                    >
+                      Modify &amp; Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        setPendingDecisionDialog({
+                          planId: plan.planId,
+                          decision: "REJECTED",
+                        })
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-danger hover:bg-surface-secondary disabled:opacity-60"
                     >
                       <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       Reject Plan
                     </button>
+                  </div>
+                ) : (plan.approvalStatus === "APPROVED" || plan.approvalStatus === "MODIFIED") ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Link
+                      href={`/officer/incidents/${plan.incidentId}`}
+                      className="gs-btn-primary inline-flex h-8 items-center rounded-lg px-3 text-[12px] font-medium"
+                    >
+                      Open Incident to Confirm Dispatch
+                    </Link>
+                    <Link
+                      href="/officer/alerts"
+                      className="gs-btn-secondary inline-flex h-8 items-center rounded-lg px-3 text-[12px] font-medium"
+                    >
+                      Open Village Alerts to Publish Draft
+                    </Link>
                   </div>
                 ) : null}
               </div>
@@ -865,6 +1017,35 @@ export function OfficerCommanderView() {
             <p className="text-[12px] text-text-secondary">
               Patrol readiness: {briefing.data.patrolReadinessNotes}
             </p>
+            {briefing.data.hotspotSummaries.length > 0 ? (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {briefing.data.hotspotSummaries.map((hs, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-border bg-surface-secondary/40 p-2.5 text-[12px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{hs.areaName}</span>
+                      <StatusBadge tone="warning">{hs.riskLevel}</StatusBadge>
+                    </div>
+                    <p className="mt-0.5 text-text-secondary">{hs.summary}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {briefing.data.publicAdvisoryDrafts.length > 0 ? (
+              <div className="space-y-1.5 rounded-lg border border-border bg-surface-secondary/30 p-2.5 text-[12px]">
+                <p className="font-semibold text-foreground">
+                  Suggested Public Advisory Drafts (Requires Officer Approval):
+                </p>
+                {briefing.data.publicAdvisoryDrafts.map((draft) => (
+                  <p key={draft.draftId} className="text-text-secondary">
+                    <span className="font-medium text-foreground">{draft.headline}:</span>{" "}
+                    {draft.messageBody}
+                  </p>
+                ))}
+              </div>
+            ) : null}
             {briefing.data.pendingHumanDecisions.length > 0 ? (
               <ul className="list-disc pl-5 text-[12px] text-text-secondary">
                 {briefing.data.pendingHumanDecisions.map((d, idx) => (
@@ -926,13 +1107,49 @@ export function OfficerCommanderView() {
 
         {!auditBundle ||
         (auditBundle.operationAudits.length === 0 &&
-          auditBundle.persistedAnalyses.length === 0) ? (
+          auditBundle.persistedAnalyses.length === 0 &&
+          (auditBundle.commanderAudits?.length ?? 0) === 0) ? (
           <p className="text-[13px] text-text-secondary">
             No AI operation audits recorded in this runtime yet. Run any
             evaluation, briefing, or summary above to inspect audit entries.
           </p>
         ) : (
           <div className="space-y-2 text-[12px]">
+            {(auditBundle.commanderAudits ?? []).slice(0, 8).map((cmd) => (
+              <div
+                key={cmd.planId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary-soft/15 px-3 py-2"
+              >
+                <div>
+                  <span className="font-semibold text-foreground">
+                    COMMANDER v{cmd.planVersion} · {cmd.triggerReason}
+                  </span>
+                  <span className="ml-2 text-text-secondary">
+                    {cmd.modelName} · Incident {cmd.incidentId.slice(0, 8)}
+                  </span>
+                  {cmd.officerDecisions && cmd.officerDecisions.length > 0 && (
+                    <p className="text-[11px] text-text-muted">
+                      Latest officer action: {cmd.officerDecisions[cmd.officerDecisions.length - 1].decision}{" "}
+                      {cmd.officerDecisions[cmd.officerDecisions.length - 1].notes ||
+                        cmd.officerDecisions[cmd.officerDecisions.length - 1].rejectionReason ||
+                        ""}
+                    </p>
+                  )}
+                </div>
+                <StatusBadge
+                  tone={
+                    cmd.approvalStatus === "APPROVED"
+                      ? "success"
+                      : cmd.approvalStatus === "REJECTED"
+                        ? "critical"
+                        : "warning"
+                  }
+                >
+                  {cmd.approvalStatus}
+                </StatusBadge>
+              </div>
+            ))}
+
             {auditBundle.operationAudits.slice(0, 10).map((entry) => (
               <div
                 key={entry.auditId}
@@ -984,6 +1201,35 @@ export function OfficerCommanderView() {
           </div>
         )}
       </SurfaceCard>
+
+      {pendingDecisionDialog && (
+        <ActionConfirmationDialog
+          open={Boolean(pendingDecisionDialog)}
+          title={`${pendingDecisionDialog.decision} AI Commander Plan`}
+          description="Record your Forest Officer review comment or modification rationale. AI decisions remain auditable in PostgreSQL."
+          confirmLabel={`Confirm ${pendingDecisionDialog.decision}`}
+          requireNote={pendingDecisionDialog.decision === "REJECTED"}
+          noteLabel={
+            pendingDecisionDialog.decision === "REJECTED"
+              ? "Rejection reason"
+              : "Officer review comment"
+          }
+          notePlaceholder={
+            pendingDecisionDialog.decision === "REJECTED"
+              ? "Specify why the recommended patrol plan needs revision..."
+              : "Optional dispatch or patrol coordination guidance..."
+          }
+          isDemo={false}
+          onCancel={() => setPendingDecisionDialog(null)}
+          onConfirm={async (note) => {
+            await handlePlanDecision(
+              pendingDecisionDialog.planId,
+              pendingDecisionDialog.decision,
+              note,
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -84,7 +84,19 @@ export function AdminAreasView() {
       isActive: boolean;
     }>
   >([]);
-  const [govMode, setGovMode] = useState<"geofence" | "division">("geofence");
+  const [adminVillages, setAdminVillages] = useState<
+    Array<{
+      id: string;
+      name: string;
+      divisionId: string;
+      population: number;
+      latitude: number;
+      longitude: number;
+    }>
+  >([]);
+  const [govMode, setGovMode] = useState<
+    "geofence" | "polygon" | "division" | "village"
+  >("geofence");
   const [divName, setDivName] = useState("");
   const [divDistrict, setDivDistrict] = useState("Mayurbhanj");
   const [gfName, setGfName] = useState("");
@@ -99,6 +111,14 @@ export function AdminAreasView() {
   const [gfLat, setGfLat] = useState("20.8400");
   const [gfLng, setGfLng] = useState("85.1100");
   const [gfRadius, setGfRadius] = useState("5000");
+  const [polyCoordsText, setPolyCoordsText] = useState(
+    "21.8200,86.1000\n21.8400,86.1400\n21.8000,86.1500\n21.7900,86.1100",
+  );
+  const [villageName, setVillageName] = useState("");
+  const [villageDivision, setVillageDivision] = useState("Odisha Forest Division");
+  const [villagePopulation, setVillagePopulation] = useState("1200");
+  const [villageLat, setVillageLat] = useState("21.7600");
+  const [villageLng, setVillageLng] = useState("86.1200");
   const [savingArea, setSavingArea] = useState(false);
   const [areaFeedback, setAreaFeedback] = useState<string | null>(null);
 
@@ -159,6 +179,14 @@ export function AdminAreasView() {
             radiusMeters: number | null;
             isActive: boolean;
           }>;
+          villages?: Array<{
+            id: string;
+            name: string;
+            divisionId: string;
+            population: number;
+            latitude: number;
+            longitude: number;
+          }>;
         } | null,
       })),
     ])
@@ -167,6 +195,7 @@ export function AdminAreasView() {
         if (areasRes.ok && areasRes.data) {
           setAdminDivisions(areasRes.data.divisions ?? []);
           setAdminGeofences(areasRes.data.geofences ?? []);
+          setAdminVillages(areasRes.data.villages ?? []);
         }
 
         if (snapRes.ok && snapRes.data?.success) {
@@ -620,7 +649,7 @@ export function AdminAreasView() {
                   Manage Divisions &amp; PostGIS Geofences
                 </h2>
               </div>
-              <div className="gs-surface-recessed inline-flex rounded-lg p-0.5 text-[11px]">
+              <div className="gs-surface-recessed inline-flex flex-wrap rounded-lg p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setGovMode("geofence")}
@@ -630,7 +659,29 @@ export function AdminAreasView() {
                       : "text-text-secondary"
                   }`}
                 >
-                  Geofence Zone
+                  Circle Zone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGovMode("polygon")}
+                  className={`rounded-md px-2 py-1 font-medium ${
+                    govMode === "polygon"
+                      ? "bg-surface text-foreground shadow-sm"
+                      : "text-text-secondary"
+                  }`}
+                >
+                  Polygon Zone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGovMode("village")}
+                  className={`rounded-md px-2 py-1 font-medium ${
+                    govMode === "village"
+                      ? "bg-surface text-foreground shadow-sm"
+                      : "text-text-secondary"
+                  }`}
+                >
+                  Village
                 </button>
                 <button
                   type="button"
@@ -641,7 +692,7 @@ export function AdminAreasView() {
                       : "text-text-secondary"
                   }`}
                 >
-                  Forest Division
+                  Division
                 </button>
               </div>
             </div>
@@ -705,6 +756,185 @@ export function AdminAreasView() {
                   className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
                 >
                   {savingArea ? "Saving..." : "Save Forest Division"}
+                </button>
+              </form>
+            ) : govMode === "village" ? (
+              <form
+                onSubmit={async (event: FormEvent) => {
+                  event.preventDefault();
+                  if (isDemo) return;
+                  setSavingArea(true);
+                  setAreaFeedback(null);
+                  try {
+                    const res = await fetch(API_ENDPOINTS.admin.areas, {
+                      method: "POST",
+                      credentials: "include",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({
+                        kind: "village",
+                        name: villageName,
+                        divisionId: villageDivision,
+                        population: Number(villagePopulation) || 500,
+                        latitude: Number(villageLat),
+                        longitude: Number(villageLng),
+                      }),
+                    });
+                    const data = (await res.json().catch(() => null)) as {
+                      success?: boolean;
+                      message?: string;
+                    } | null;
+                    setAreaFeedback(data?.message ?? "Village saved.");
+                    if (res.ok && data?.success) {
+                      setVillageName("");
+                      triggerReload();
+                    }
+                  } finally {
+                    setSavingArea(false);
+                  }
+                }}
+                className="space-y-2.5"
+              >
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="Settlement / village name"
+                    value={villageName}
+                    onChange={(e) => setVillageName(e.target.value)}
+                    className="gs-surface-recessed h-9 rounded-xl px-3 text-[12px] text-foreground"
+                  />
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="Forest division"
+                    value={villageDivision}
+                    onChange={(e) => setVillageDivision(e.target.value)}
+                    className="gs-surface-recessed h-9 rounded-xl px-3 text-[12px] text-foreground"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    placeholder="Population"
+                    value={villagePopulation}
+                    onChange={(e) => setVillagePopulation(e.target.value)}
+                    className="gs-surface-recessed h-8 rounded-xl px-2.5 text-[12px] text-foreground"
+                  />
+                  <input
+                    type="number"
+                    step="0.0001"
+                    required
+                    placeholder="Lat"
+                    value={villageLat}
+                    onChange={(e) => setVillageLat(e.target.value)}
+                    className="gs-surface-recessed h-8 rounded-xl px-2.5 text-[12px] text-foreground"
+                  />
+                  <input
+                    type="number"
+                    step="0.0001"
+                    required
+                    placeholder="Lng"
+                    value={villageLng}
+                    onChange={(e) => setVillageLng(e.target.value)}
+                    className="gs-surface-recessed h-8 rounded-xl px-2.5 text-[12px] text-foreground"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingArea || isDemo}
+                  className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
+                >
+                  {savingArea ? "Saving..." : "Register Settlement in PostGIS"}
+                </button>
+              </form>
+            ) : govMode === "polygon" ? (
+              <form
+                onSubmit={async (event: FormEvent) => {
+                  event.preventDefault();
+                  if (isDemo) return;
+                  const ring = polyCoordsText
+                    .split(/\r?\n/)
+                    .map((line) => line.split(",").map((v) => Number(v.trim())))
+                    .filter(
+                      (pair): pair is [number, number] =>
+                        pair.length === 2 &&
+                        Number.isFinite(pair[0]) &&
+                        Number.isFinite(pair[1]),
+                    );
+                  if (ring.length < 3) {
+                    setAreaFeedback("Enter at least 3 lat,lng vertices (one per line).");
+                    return;
+                  }
+                  setSavingArea(true);
+                  setAreaFeedback(null);
+                  try {
+                    const res = await fetch(API_ENDPOINTS.admin.areas, {
+                      method: "POST",
+                      credentials: "include",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({
+                        kind: "polygon_geofence",
+                        name: gfName || "Corridor Polygon",
+                        divisionId: gfDivision,
+                        zoneType: gfZoneType,
+                        polygonRing: ring,
+                      }),
+                    });
+                    const data = (await res.json().catch(() => null)) as {
+                      success?: boolean;
+                      message?: string;
+                    } | null;
+                    setAreaFeedback(data?.message ?? "Polygon geofence created.");
+                    if (res.ok && data?.success) {
+                      setGfName("");
+                      triggerReload();
+                    }
+                  } finally {
+                    setSavingArea(false);
+                  }
+                }}
+                className="space-y-2.5"
+              >
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="Polygon corridor / boundary name"
+                    value={gfName}
+                    onChange={(e) => setGfName(e.target.value)}
+                    className="gs-surface-recessed h-9 rounded-xl px-3 text-[12px] text-foreground"
+                  />
+                  <select
+                    value={gfZoneType}
+                    onChange={(e) =>
+                      setGfZoneType(e.target.value as typeof gfZoneType)
+                    }
+                    className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+                  >
+                    <option value="elephant_corridor">Elephant Corridor</option>
+                    <option value="restricted_forest">Restricted Forest</option>
+                    <option value="village_buffer">Village Buffer</option>
+                    <option value="alert_zone">Alert Zone</option>
+                  </select>
+                </div>
+                <textarea
+                  rows={3}
+                  value={polyCoordsText}
+                  onChange={(e) => setPolyCoordsText(e.target.value)}
+                  placeholder="lat,lng vertices (one per line)"
+                  className="gs-surface-recessed w-full rounded-xl p-2 font-mono text-[11px] text-foreground"
+                />
+                <button
+                  type="submit"
+                  disabled={savingArea || isDemo}
+                  className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
+                >
+                  {savingArea ? "Creating..." : "Create Polygon Boundary"}
                 </button>
               </form>
             ) : (
@@ -820,20 +1050,32 @@ export function AdminAreasView() {
               <p className="text-[12px] text-primary">{areaFeedback}</p>
             ) : null}
 
-            {adminDivisions.length > 0 || adminGeofences.length > 0 ? (
-              <div className="space-y-1.5 border-t border-border pt-2 text-[11px]">
+            {adminDivisions.length > 0 || adminGeofences.length > 0 || adminVillages.length > 0 ? (
+              <div className="space-y-2 border-t border-border pt-2 text-[11px]">
                 <p className="font-medium text-text-secondary">
-                  Divisions ({adminDivisions.length}) · PostGIS Geofences (
-                  {adminGeofences.length})
+                  Divisions ({adminDivisions.length}) · Geofences (
+                  {adminGeofences.length}) · Villages ({adminVillages.length})
                 </p>
-                <div className="max-h-32 space-y-1 overflow-y-auto pr-1">
+                {adminDivisions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {adminDivisions.map((d) => (
+                      <span
+                        key={d.id}
+                        className="rounded-md bg-surface-secondary/70 px-2 py-0.5 text-[10px] font-medium text-foreground"
+                      >
+                        {d.name} ({d.district})
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
                   {adminGeofences.slice(0, 6).map((gf) => (
                     <div
                       key={gf.id}
                       className="flex items-center justify-between gap-2 rounded-lg bg-surface-secondary/50 px-2.5 py-1.5"
                     >
                       <span className="truncate font-medium text-foreground">
-                        {gf.name} ({gf.radiusMeters ?? 0}m)
+                        {gf.name} ({gf.radiusMeters ? `${gf.radiusMeters}m` : "Polygon"})
                       </span>
                       <button
                         type="button"
@@ -854,6 +1096,33 @@ export function AdminAreasView() {
                         className="gs-btn-secondary shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium"
                       >
                         {gf.isActive ? "Active · Pause" : "Paused · Enable"}
+                      </button>
+                    </div>
+                  ))}
+                  {adminVillages.slice(0, 6).map((v) => (
+                    <div
+                      key={v.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-surface-secondary/50 px-2.5 py-1.5"
+                    >
+                      <span className="truncate font-medium text-foreground">
+                        Village: {v.name} (pop {v.population})
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isDemo}
+                        onClick={async () => {
+                          await fetch(
+                            `${API_ENDPOINTS.admin.areas}?kind=village&villageId=${encodeURIComponent(v.id)}`,
+                            {
+                              method: "DELETE",
+                              credentials: "include",
+                            },
+                          );
+                          triggerReload();
+                        }}
+                        className="gs-btn-secondary shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium text-danger"
+                      >
+                        Remove
                       </button>
                     </div>
                   ))}

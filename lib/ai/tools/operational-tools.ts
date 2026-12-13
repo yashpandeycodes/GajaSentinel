@@ -62,6 +62,7 @@ function computeDeterministicExposure(params: {
 export interface ControlledOperationalToolsDeps {
   operationalData: OperationalDataPort;
   recommendationStore?: RecommendationStorePort;
+  listPreviousPlans?: (incidentId: string) => Promise<unknown[]>;
   spatialContract?: AiCommanderSpatialContract;
   /** Optional resolver mapping an incidentId to its owning divisionId for strict division isolation. */
   resolveIncidentDivision?: (incidentId: string) => Promise<string | null>;
@@ -484,10 +485,15 @@ export function createControlledOperationalToolRegistry(
     }),
     async execute({ incidentId }, caller) {
       await assertIncidentDivisionAccess(incidentId, caller, deps);
-      if (!deps.recommendationStore) {
-        return { incidentId, plans: [], count: 0 };
-      }
-      const plans = await deps.recommendationStore.listRecommendationsByIncident(incidentId);
+      const commanderPlans = deps.listPreviousPlans
+        ? await deps.listPreviousPlans(incidentId).catch(() => [])
+        : [];
+      const legacyPlans = deps.recommendationStore
+        ? await deps.recommendationStore
+            .listRecommendationsByIncident(incidentId)
+            .catch(() => [])
+        : [];
+      const plans = [...commanderPlans, ...legacyPlans];
       return {
         incidentId,
         plans: plans as unknown as Record<string, unknown>[],

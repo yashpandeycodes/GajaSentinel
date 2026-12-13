@@ -85,7 +85,7 @@ export function AdminSettingsView() {
   const [alertFeedback, setAlertFeedback] = useState<string | null>(null);
 
   const fetchAllData = useCallback(async () => {
-    const [apiRes, adminRes, settingsRes] = await Promise.all([
+    const [apiRes, adminRes, settingsRes, aiHealthRes] = await Promise.all([
       fetch("/api/v1/health", { cache: "no-store" }),
       fetch(API_ENDPOINTS.admin.users, {
         credentials: "include",
@@ -95,6 +95,10 @@ export function AdminSettingsView() {
         credentials: "include",
         cache: "no-store",
       }),
+      fetch("/api/v1/ai/health", {
+        credentials: "include",
+        cache: "no-store",
+      }).catch(() => null),
     ]);
 
     const apiHealth = (await apiRes.json().catch(() => undefined)) as
@@ -106,11 +110,24 @@ export function AdminSettingsView() {
     const settingsJson = (await settingsRes.json().catch(() => null)) as {
       settings?: OperationalSettings;
     } | null;
+    const aiHealthJson = aiHealthRes
+      ? ((await aiHealthRes.json().catch(() => null)) as {
+          success?: boolean;
+          data?: { model?: string; providerReachable?: boolean };
+        } | null)
+      : null;
 
     return {
       health: {
         apiHealth,
-        systemHealth: adminJson?.systemHealth,
+        systemHealth: adminJson?.systemHealth
+          ? {
+              ...adminJson.systemHealth,
+              geminiConfigured:
+                adminJson.systemHealth.geminiConfigured ||
+                Boolean(aiHealthJson?.data?.providerReachable),
+            }
+          : adminJson?.systemHealth,
       },
       settings: settingsJson?.settings,
     };

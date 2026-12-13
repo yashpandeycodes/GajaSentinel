@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
+  CheckCircle2,
   Compass,
   Filter,
   Layers,
@@ -13,6 +15,8 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
+  X,
 } from "lucide-react";
 import { OdishaLeafletMap } from "@/components/map/odisha-leaflet-map";
 import {
@@ -38,18 +42,25 @@ import { useRealtime } from "@/providers/realtime-provider";
 import {
   buildMergedMapIncidents,
   buildMergedMapResponders,
+  classifyDynamicConflictZone,
   computeViewportBounds,
   DEFAULT_MAP_FILTERS,
   DEFAULT_MAP_LAYERS,
+  filterMapIncidents,
   isValidCoordinate,
-  matchesIncidentFilters,
   matchesResponderFilters,
   type GeoCoordinate,
   type GeoSnapshotPayload,
+  type MapDateWindowFilter,
+  type MapElephantCountFilter,
   type MapFilterState,
+  type MapHotspotPoint,
+  type MapIncidentViewModel,
   type MapLayerKey,
   type MapLayerVisibility,
+  type MapResponderRoute,
   type SelectedMapEntity,
+  type SnapshotGeofence,
 } from "@/lib/geo/live-map-utils";
 import type {
   IncidentPriority,
@@ -65,9 +76,13 @@ const LAYER_LABELS: ReadonlyArray<{ key: MapLayerKey; label: string }> = [
   { key: "clusters", label: "Clusters" },
   { key: "geofences", label: "Geofences" },
   { key: "obstructions", label: "Obstructions" },
+  { key: "hotspots", label: "Hotspots" },
+  { key: "routes", label: "Routes" },
+  { key: "corridors", label: "Corridors" },
 ];
 
 export function OfficerLiveMapView() {
+  const router = useRouter();
   const {
     incidents: operationsIncidents,
     responders: operationsResponders,
@@ -75,6 +90,8 @@ export function OfficerLiveMapView() {
     loading: operationsLoading,
     error: operationsError,
     refreshWorkspace,
+    updateVerificationStatus,
+    assignResponder,
   } = useOperations();
   const realtime = useRealtime();
   const { state: shellState, setSearchQuery } = useShell();
@@ -90,6 +107,18 @@ export function OfficerLiveMapView() {
   const [zoom, setZoom] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
   const [mapRenderer, setMapRenderer] = useState<"osm" | "canvas">("osm");
+  const [hotspots, setHotspots] = useState<MapHotspotPoint[]>([]);
+  const [verifyingIncidentId, setVerifyingIncidentId] = useState<string | null>(null);
+  const [assignIncidentId, setAssignIncidentId] = useState<string | null>(null);
+  const [selectedResponderId, setSelectedResponderId] = useState<string>("");
+  const [assignInstructions, setAssignInstructions] = useState<string>(
+    "Proceed to reported sector, verify herd movement, and secure perimeter.",
+  );
+  const [assigning, setAssigning] = useState(false);
+  const [actionBanner, setActionBanner] = useState<{
+    tone: "success" | "warning" | "critical";
+    text: string;
+  } | null>(null);
 
   const effectiveSnapshot = isDemoData ? null : snapshot;
   const effectiveSnapshotError = isDemoData ? null : snapshotError;
@@ -152,6 +181,64 @@ export function OfficerLiveMapView() {
     };
   }, [isDemoData, snapshotTick]);
 
+  // Lazy non-blocking fetch of hotspot density points from /api/v1/analytics
+  useEffect(() => {
+    if (isDemoData) return;
+    let active = true;
+
+    fetch("/api/v1/analytics", {
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
+      .then((payload: unknown) => {
+        if (!active || !payload || typeof payload !== "object") return;
+        const record = payload as {
+          hotspots?: unknown[];
+          analytics?: { hotspots?: unknown[] };
+        };
+        const rawList = Array.isArray(record.hotspots)
+          ? record.hotspots
+          : Array.isArray(record.analytics?.hotspots)
+            ? record.analytics.hotspots
+            : [];
+
+        const parsed: MapHotspotPoint[] = [];
+        for (const item of rawList) {
+          if (!item || typeof item !== "object") continue;
+          const pt = item as {
+            id?: string;
+            label?: string;
+            name?: string;
+            latitude?: number;
+            longitude?: number;
+            lat?: number;
+            lng?: number;
+            incidentCount?: number;
+            count?: number;
+            weight?: number;
+          };
+          const lat = typeof pt.latitude === "number" ? pt.latitude : pt.lat;
+          const lng = typeof pt.longitude === "number" ? pt.longitude : pt.lng;
+          if (!isValidCoordinate(lat, lng)) continue;
+          parsed.push({
+            id: pt.id,
+            label: pt.label ?? pt.name ?? "Activity hotspot",
+            latitude: lat!,
+            longitude: lng!,
+            incidentCount: pt.incidentCount ?? pt.count ?? 1,
+            weight: pt.weight,
+          });
+        }
+        setHotspots(parsed);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isDemoData, snapshotTick]);
+
   const mergedIncidents = useMemo(
     () =>
       buildMergedMapIncidents({
@@ -198,10 +285,7 @@ export function OfficerLiveMapView() {
   );
 
   const filteredIncidents = useMemo(
-    () =>
-      mergedIncidents.filter((inc) =>
-        matchesIncidentFilters(inc, effectiveFilters),
-      ),
+    () => filterMapIncidents(mergedIncidents, effectiveFilters),
     [mergedIncidents, effectiveFilters],
   );
 
@@ -248,6 +332,84 @@ export function OfficerLiveMapView() {
     [isDemoData, effectiveSnapshot?.geofences],
   );
 
+  const dynamicGeofences = useMemo<SnapshotGeofence[]>(() => {
+    const baseZones: SnapshotGeofence[] = activeGeofences.filter(
+      (zone) =>
+        Boolean(zone.center && isValidCoordinate(zone.center.latitude, zone.center.longitude)) ||
+        (Boolean(zone.polygonRing) && zone.polygonRing!.length >= 3),
+    );
+
+    const dynamicIncidentZones: SnapshotGeofence[] = filteredIncidents
+      .filter(
+        (inc) =>
+          inc.hasValidCoords &&
+          inc.latitude !== null &&
+          inc.longitude !== null &&
+          inc.operationalStatus !== "RESOLVED",
+      )
+      .map((inc) => {
+        const tier = classifyDynamicConflictZone({
+          verified: inc.verificationStatus === "VERIFIED",
+          priority: inc.priority,
+          nearbyVillageCount: inc.settlementExposures.length,
+        });
+        return {
+          id: `dyn-zone-${inc.id}`,
+          name: `${inc.code} · ${tier} Zone`,
+          divisionId: inc.districtOrArea,
+          zoneType: `dynamic_${tier.toLowerCase()}`,
+          fenceKind: "circle",
+          center: { latitude: inc.latitude!, longitude: inc.longitude! },
+          radiusMeters:
+            tier === "CRITICAL" ? 2200 : tier === "ALERT" ? 1600 : 1100,
+          dynamicZoneLevel: tier,
+        };
+      });
+
+    return [...baseZones, ...dynamicIncidentZones];
+  }, [activeGeofences, filteredIncidents]);
+
+  const effectiveHotspots = useMemo(
+    () => (isDemoData ? [] : hotspots),
+    [isDemoData, hotspots],
+  );
+
+  const responderRoutes = useMemo<MapResponderRoute[]>(() => {
+    const routes: MapResponderRoute[] = [];
+    for (const resp of filteredResponders) {
+      if (
+        !resp.hasValidCoords ||
+        resp.latitude === null ||
+        resp.longitude === null
+      ) {
+        continue;
+      }
+      const targetIncident = mergedIncidents.find(
+        (inc) =>
+          (resp.currentIncidentId && inc.id === resp.currentIncidentId) ||
+          inc.assignedResponderId === resp.id,
+      );
+      if (
+        !targetIncident ||
+        !targetIncident.hasValidCoords ||
+        targetIncident.latitude === null ||
+        targetIncident.longitude === null
+      ) {
+        continue;
+      }
+      routes.push({
+        id: `route-${resp.id}-${targetIncident.id}`,
+        responderLabel: resp.unitCode || resp.name,
+        incidentLabel: targetIncident.code || targetIncident.title,
+        coordinates: [
+          [resp.latitude, resp.longitude],
+          [targetIncident.latitude, targetIncident.longitude],
+        ],
+      });
+    }
+    return routes;
+  }, [filteredResponders, mergedIncidents]);
+
   const viewportBounds = useMemo(() => {
     const coords: GeoCoordinate[] = [];
     if (layers.incidents) {
@@ -288,12 +450,26 @@ export function OfficerLiveMapView() {
       }
     }
     if (layers.geofences) {
-      for (const fence of activeGeofences) {
+      for (const fence of dynamicGeofences) {
         if (
           fence.center &&
           isValidCoordinate(fence.center.latitude, fence.center.longitude)
         ) {
           coords.push(fence.center);
+        }
+        if (fence.polygonRing && fence.polygonRing.length > 0) {
+          for (const pt of fence.polygonRing) {
+            if (isValidCoordinate(pt.latitude, pt.longitude)) {
+              coords.push(pt);
+            }
+          }
+        }
+      }
+    }
+    if (layers.hotspots) {
+      for (const spot of effectiveHotspots) {
+        if (isValidCoordinate(spot.latitude, spot.longitude)) {
+          coords.push({ latitude: spot.latitude, longitude: spot.longitude });
         }
       }
     }
@@ -311,7 +487,8 @@ export function OfficerLiveMapView() {
     filteredResponders,
     filteredVillages,
     filteredClusters,
-    activeGeofences,
+    dynamicGeofences,
+    effectiveHotspots,
     visibleObstructions,
   ]);
 
@@ -343,6 +520,26 @@ export function OfficerLiveMapView() {
         ? c.centroid
         : null;
     }
+    if (selectedEntity.kind === "geofence") {
+      const g = dynamicGeofences.find((item) => item.id === selectedEntity.id);
+      if (g?.center && isValidCoordinate(g.center.latitude, g.center.longitude)) {
+        return g.center;
+      }
+      if (g?.polygonRing && g.polygonRing.length > 0) {
+        const validPts = g.polygonRing.filter((pt) =>
+          isValidCoordinate(pt.latitude, pt.longitude),
+        );
+        if (validPts.length > 0) {
+          const latSum = validPts.reduce((acc, pt) => acc + pt.latitude, 0);
+          const lngSum = validPts.reduce((acc, pt) => acc + pt.longitude, 0);
+          return {
+            latitude: latSum / validPts.length,
+            longitude: lngSum / validPts.length,
+          };
+        }
+      }
+      return null;
+    }
     const obs = visibleObstructions.find(
       (item) => item.eventId === selectedEntity.id,
     );
@@ -355,6 +552,7 @@ export function OfficerLiveMapView() {
     mergedResponders,
     filteredVillages,
     filteredClusters,
+    dynamicGeofences,
     visibleObstructions,
   ]);
 
@@ -368,8 +566,10 @@ export function OfficerLiveMapView() {
     }
     if (layers.villages) count += filteredVillages.length;
     if (layers.clusters) count += filteredClusters.length;
-    if (layers.geofences) count += activeGeofences.length;
+    if (layers.geofences) count += dynamicGeofences.length;
     if (layers.obstructions) count += visibleObstructions.length;
+    if (layers.hotspots) count += effectiveHotspots.length;
+    if (layers.routes) count += responderRoutes.length;
     return count;
   }, [
     layers,
@@ -377,8 +577,10 @@ export function OfficerLiveMapView() {
     filteredResponders,
     filteredVillages,
     filteredClusters,
-    activeGeofences,
+    dynamicGeofences,
     visibleObstructions,
+    effectiveHotspots,
+    responderRoutes,
   ]);
 
   const hasActiveFilters = useMemo(
@@ -389,7 +591,9 @@ export function OfficerLiveMapView() {
       effectiveFilters.operationalStatus !== "ALL" ||
       effectiveFilters.assignment !== "ALL" ||
       effectiveFilters.responderAvailability !== "ALL" ||
-      effectiveFilters.sector !== "ALL",
+      effectiveFilters.sector !== "ALL" ||
+      (effectiveFilters.dateWindow ?? "ALL") !== "ALL" ||
+      (effectiveFilters.minElephantCount ?? "ALL") !== "ALL",
     [effectiveFilters],
   );
 
@@ -398,8 +602,11 @@ export function OfficerLiveMapView() {
     responders: filteredResponders.filter((r) => r.hasValidCoords).length,
     villages: filteredVillages.length,
     clusters: filteredClusters.length,
-    geofences: activeGeofences.length,
+    geofences: dynamicGeofences.length,
     obstructions: visibleObstructions.length,
+    hotspots: effectiveHotspots.length,
+    routes: responderRoutes.length,
+    corridors: 3,
   };
 
   const toggleLayer = (key: MapLayerKey) => {
@@ -418,6 +625,73 @@ export function OfficerLiveMapView() {
   const handleRefreshAll = async () => {
     triggerSnapshotReload();
     await refreshWorkspace();
+  };
+
+  const handleQuickVerify = async (incidentId: string) => {
+    setVerifyingIncidentId(incidentId);
+    setActionBanner(null);
+    try {
+      const res = await updateVerificationStatus({
+        incidentId,
+        verificationStatus: "VERIFIED",
+        note: "Quick verified from Division Operations Map.",
+      });
+      if (!res.ok) {
+        setActionBanner({ tone: "critical", text: res.error.message });
+        return;
+      }
+      setActionBanner({
+        tone: "success",
+        text: `Incident ${res.data.code} verified and dynamic zone elevated.`,
+      });
+      triggerSnapshotReload();
+    } finally {
+      setVerifyingIncidentId(null);
+    }
+  };
+
+  const handleOpenAssign = (incidentId: string) => {
+    setAssignIncidentId(incidentId);
+    const firstAvailable =
+      mergedResponders.find((r) => r.availability === "AVAILABLE") ??
+      mergedResponders[0];
+    setSelectedResponderId(firstAvailable?.id ?? "");
+    setActionBanner(null);
+  };
+
+  const handleSubmitAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignIncidentId || !selectedResponderId) return;
+    setAssigning(true);
+    setActionBanner(null);
+    try {
+      const res = await assignResponder({
+        incidentId: assignIncidentId,
+        responderId: selectedResponderId,
+        instructions: assignInstructions.trim(),
+      });
+      if (!res.ok) {
+        setActionBanner({ tone: "critical", text: res.error.message });
+        return;
+      }
+      setActionBanner({
+        tone: "success",
+        text: `Dispatched responder to ${res.data.code}.`,
+      });
+      setAssignIncidentId(null);
+      triggerSnapshotReload();
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handlePrefillAlert = (incident: MapIncidentViewModel) => {
+    const params = new URLSearchParams({
+      incidentId: incident.id,
+      locality: incident.generalLocation,
+      priority: incident.priority,
+    });
+    router.push(`/officer/alerts?${params.toString()}`);
   };
 
   const divisionLabel =
@@ -677,7 +951,7 @@ export function OfficerLiveMapView() {
 
         {/* Expandable Geographic Filter Grid */}
         {showFilters && (
-          <div className="grid grid-cols-1 gap-2 border-t border-border pt-2.5 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-2 border-t border-border pt-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <select
               aria-label="Filter by priority"
               value={filters.priority}
@@ -806,6 +1080,39 @@ export function OfficerLiveMapView() {
                 </option>
               ))}
             </select>
+
+            <select
+              aria-label="Filter by date window"
+              value={filters.dateWindow ?? "ALL"}
+              onChange={(e) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  dateWindow: e.target.value as MapDateWindowFilter,
+                }))
+              }
+              className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            >
+              <option value="ALL">All dates</option>
+              <option value="LAST_24H">Last 24 hours</option>
+              <option value="LAST_7D">Last 7 days</option>
+              <option value="LAST_30D">Last 30 days</option>
+            </select>
+
+            <select
+              aria-label="Filter by herd size"
+              value={filters.minElephantCount ?? "ALL"}
+              onChange={(e) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  minElephantCount: e.target.value as MapElephantCountFilter,
+                }))
+              }
+              className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+            >
+              <option value="ALL">Any herd size</option>
+              <option value="2_PLUS">2+ elephants</option>
+              <option value="5_PLUS">5+ elephants</option>
+            </select>
           </div>
         )}
       </SurfaceCard>
@@ -862,17 +1169,55 @@ export function OfficerLiveMapView() {
                 }
                 geofences={
                   layers.geofences
-                    ? activeGeofences
-                        .filter((zone) => Boolean(zone.center))
-                        .map((zone) => ({
-                          id: zone.id,
-                          lat: zone.center!.latitude,
-                          lng: zone.center!.longitude,
-                          name: zone.name,
-                          radiusMeters: zone.radiusMeters,
-                        }))
+                    ? dynamicGeofences.map((zone) => ({
+                        id: zone.id,
+                        lat: zone.center?.latitude,
+                        lng: zone.center?.longitude,
+                        name: zone.name,
+                        radiusMeters: zone.radiusMeters,
+                        polygonRing: zone.polygonRing,
+                        zoneType: zone.zoneType,
+                        dynamicLevel: zone.dynamicZoneLevel,
+                        selected:
+                          selectedEntity?.kind === "geofence" &&
+                          selectedEntity.id === zone.id,
+                      }))
                     : []
                 }
+                villages={
+                  layers.villages
+                    ? filteredVillages.map((v) => ({
+                        id: v.id,
+                        name: v.name,
+                        lat: v.center.latitude,
+                        lng: v.center.longitude,
+                        population: v.population,
+                        selected:
+                          selectedEntity?.kind === "village" &&
+                          selectedEntity.id === v.id,
+                      }))
+                    : []
+                }
+                clusters={
+                  layers.clusters
+                    ? filteredClusters.map((c) => ({
+                        id: c.id,
+                        lat: c.centroid.latitude,
+                        lng: c.centroid.longitude,
+                        radiusMeters: c.radiusMeters,
+                        incidentCount: c.incidentCount,
+                        verifiedCount: c.verifiedCount,
+                        status: c.status,
+                        selected:
+                          selectedEntity?.kind === "cluster" &&
+                          selectedEntity.id === c.id,
+                      }))
+                    : []
+                }
+                hotspots={layers.hotspots ? effectiveHotspots : []}
+                responderRoutes={layers.routes ? responderRoutes : []}
+                showCorridors={layers.corridors}
+                onSelectEntity={setSelectedEntity}
                 obstructions={
                   layers.obstructions
                     ? visibleObstructions.map((ob) => ({
@@ -881,6 +1226,9 @@ export function OfficerLiveMapView() {
                         lng: ob.longitude,
                         severity: ob.severity,
                         description: ob.description,
+                        selected:
+                          selectedEntity?.kind === "obstruction" &&
+                          selectedEntity.id === ob.eventId,
                       }))
                     : []
                 }
@@ -914,8 +1262,10 @@ export function OfficerLiveMapView() {
               responders={filteredResponders}
               villages={filteredVillages}
               clusters={filteredClusters}
-              geofences={activeGeofences}
+              geofences={dynamicGeofences}
               obstructions={visibleObstructions}
+              hotspots={effectiveHotspots}
+              responderRoutes={responderRoutes}
               selectedEntity={selectedEntity}
               onSelectEntity={(entity) => {
                 setSelectedEntity(entity);
@@ -950,12 +1300,103 @@ export function OfficerLiveMapView() {
             />
           )}
 
+          {actionBanner && (
+            <SurfaceCard elevation="soft" padding="sm">
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <CheckCircle2
+                    className={`h-4 w-4 ${
+                      actionBanner.tone === "critical"
+                        ? "text-danger"
+                        : actionBanner.tone === "warning"
+                          ? "text-warning"
+                          : "text-primary"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {actionBanner.text}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActionBanner(null)}
+                  className="text-text-muted hover:text-foreground"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </SurfaceCard>
+          )}
+
+          {assignIncidentId && (
+            <SurfaceCard elevation="raised" padding="md">
+              <form
+                onSubmit={(e) => void handleSubmitAssign(e)}
+                className="space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13px] font-semibold text-foreground">
+                    Inline Patrol Dispatch
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAssignIncidentId(null)}
+                    className="rounded-lg p-1 text-text-muted hover:text-foreground"
+                    aria-label="Close dispatch form"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <select
+                    aria-label="Select responder unit"
+                    value={selectedResponderId}
+                    onChange={(e) => setSelectedResponderId(e.target.value)}
+                    className="gs-surface-recessed h-9 rounded-xl px-2.5 text-[12px] text-foreground"
+                  >
+                    {mergedResponders.map((resp) => (
+                      <option key={resp.id} value={resp.id}>
+                        {resp.unitCode} · {resp.name} ({resp.availability})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    aria-label="Dispatch instructions"
+                    value={assignInstructions}
+                    onChange={(e) => setAssignInstructions(e.target.value)}
+                    placeholder="Dispatch instructions..."
+                    className="gs-surface-recessed h-9 rounded-xl px-3 text-[12px] text-foreground"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={assigning || !selectedResponderId}
+                    className="gs-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    {assigning ? "Dispatching..." : "Confirm Dispatch"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssignIncidentId(null)}
+                    className="gs-btn-secondary rounded-xl px-3 py-1.5 text-[12px] font-medium"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </SurfaceCard>
+          )}
+
           <EntityDetailsPanel
             selectedEntity={selectedEntity}
             incidents={mergedIncidents}
             responders={mergedResponders}
             villages={filteredVillages}
             clusters={filteredClusters}
+            geofences={dynamicGeofences}
             obstructions={visibleObstructions}
             onSelectEntity={setSelectedEntity}
             onFocusOnMap={() => {
@@ -964,6 +1405,10 @@ export function OfficerLiveMapView() {
               }
             }}
             onClose={() => setSelectedEntity(null)}
+            onQuickVerify={handleQuickVerify}
+            onOpenAssign={handleOpenAssign}
+            onPrefillAlert={handlePrefillAlert}
+            verifyingIncidentId={verifyingIncidentId}
           />
         </div>
 

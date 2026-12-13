@@ -1,14 +1,39 @@
 "use client";
 
-import { useState } from "react";
-import { Radio, RefreshCw, Shield, Users } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { History, Plus, Radio, RefreshCw, Shield, Users, X } from "lucide-react";
 import { ActionConfirmationDialog } from "@/components/officer/action-confirmation-dialog";
 import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useAuth } from "@/hooks/use-auth";
 import { useOperations } from "@/hooks/use-operations";
+import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import { useRealtime } from "@/providers/realtime-provider";
+
+interface PatrolTeamDto {
+  id: string;
+  name: string;
+  divisionId: string;
+  leaderResponderId: string | null;
+  memberResponderIds: string[];
+  isActive: boolean;
+  updatedAt: string;
+}
+
+interface ResponderAssignmentHistoryItem {
+  id: string;
+  status: string;
+  instructions?: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+  incident?: {
+    id: string;
+    title: string;
+    village?: string | null;
+    riskLevel?: string;
+  } | null;
+}
 
 function parseCoordsLabel(
   label?: string,
@@ -59,6 +84,113 @@ export function OfficerRespondersView() {
     tone: "success" | "warning" | "critical";
     message: string;
   } | null>(null);
+
+  const [teams, setTeams] = useState<PatrolTeamDto[]>([]);
+  const [showCreateTeam, setShowCreateTeam] = useState(false);
+  const [teamName, setTeamName] = useState("");
+  const [teamDivision, setTeamDivision] = useState("Odisha Forest Division");
+  const [teamLeaderId, setTeamLeaderId] = useState("");
+  const [teamMemberIds, setTeamMemberIds] = useState<string[]>([]);
+  const [savingTeam, setSavingTeam] = useState(false);
+
+  const [historyResponderId, setHistoryResponderId] = useState<string | null>(null);
+  const [historyItems, setHistoryItems] = useState<ResponderAssignmentHistoryItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const loadPatrolTeams = useCallback(async () => {
+    if (isDemoData) return;
+    try {
+      const res = await fetch("/api/v1/patrol-teams", {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as { teams?: PatrolTeamDto[] };
+      setTeams(json.teams ?? []);
+    } catch {
+      // ignore non-fatal
+    }
+  }, [isDemoData]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadPatrolTeams());
+  }, [loadPatrolTeams]);
+
+  const handleOpenHistory = async (responderId: string) => {
+    setHistoryResponderId(responderId);
+    setLoadingHistory(true);
+    setHistoryItems([]);
+    try {
+      if (isDemoData) {
+        return;
+      }
+      const res = await fetch(
+        `${API_ENDPOINTS.assignments.list}?responderId=${encodeURIComponent(responderId)}&limit=15`,
+        { cache: "no-store", credentials: "include" },
+      );
+      if (res.ok) {
+        const json = (await res.json()) as {
+          assignments?: ResponderAssignmentHistoryItem[];
+        };
+        setHistoryItems(json.assignments ?? []);
+      }
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const handleCreateTeam = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isDemoData || !teamName.trim()) return;
+    setSavingTeam(true);
+    try {
+      const res = await fetch("/api/v1/patrol-teams", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: teamName.trim(),
+          divisionId: teamDivision.trim() || "Odisha Forest Division",
+          leaderResponderId: teamLeaderId || null,
+          memberResponderIds: teamMemberIds,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+      } | null;
+      if (!res.ok) {
+        setNotice({
+          tone: "warning",
+          message: json?.message ?? "Failed to create patrol team.",
+        });
+        return;
+      }
+      setTeamName("");
+      setTeamLeaderId("");
+      setTeamMemberIds([]);
+      setShowCreateTeam(false);
+      setNotice({ tone: "success", message: "Patrol team saved." });
+      await loadPatrolTeams();
+      await refreshWorkspace();
+    } finally {
+      setSavingTeam(false);
+    }
+  };
+
+  const handleToggleTeamActive = async (team: PatrolTeamDto) => {
+    if (isDemoData) return;
+    await fetch("/api/v1/patrol-teams", {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        teamId: team.id,
+        isActive: !team.isActive,
+      }),
+    });
+    await loadPatrolTeams();
+  };
 
   const dispatchableIncidents = incidents.filter(
     (inc) =>
@@ -331,29 +463,241 @@ export function OfficerRespondersView() {
                   ) : null}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={
-                    !activeIncident ||
-                    resp.availability !== "AVAILABLE" ||
-                    busyResponderId !== null
-                  }
-                  onClick={() => setPendingDispatchResponderId(resp.id)}
-                  className="gs-btn-primary inline-flex h-9 w-full items-center justify-center rounded-xl px-3 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {busyResponderId === resp.id
-                    ? "Dispatching..."
-                    : resp.availability === "AVAILABLE" && activeIncident
-                      ? `Assign to ${activeIncident.code}`
-                      : resp.availability === "AVAILABLE"
-                        ? "No Verified Incident Target"
-                        : `Unit ${resp.availability}`}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      !activeIncident ||
+                      resp.availability !== "AVAILABLE" ||
+                      busyResponderId !== null
+                    }
+                    onClick={() => setPendingDispatchResponderId(resp.id)}
+                    className="gs-btn-primary inline-flex h-9 flex-1 items-center justify-center rounded-xl px-3 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {busyResponderId === resp.id
+                      ? "Dispatching..."
+                      : resp.availability === "AVAILABLE" && activeIncident
+                        ? `Assign to ${activeIncident.code}`
+                        : resp.availability === "AVAILABLE"
+                          ? "No Verified Incident Target"
+                          : `Unit ${resp.availability}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenHistory(resp.id)}
+                    className="gs-btn-secondary inline-flex h-9 items-center gap-1 rounded-xl px-2.5 text-[12px] font-medium"
+                  >
+                    <History className="h-3.5 w-3.5" aria-hidden="true" />
+                    History
+                  </button>
+                </div>
               </SurfaceCard>
             );
           })
         )}
       </div>
+
+      {/* Patrol Teams Management */}
+      <SurfaceCard elevation="raised" padding="md" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Patrol Teams &amp; Division Roster ({teams.length})
+            </h2>
+            <p className="text-[12px] text-text-secondary">
+              Organize responders into teams, designate team leaders, assign forest divisions, and toggle active status.
+            </p>
+          </div>
+          {!isDemoData && (
+            <button
+              type="button"
+              onClick={() => setShowCreateTeam((prev) => !prev)}
+              className="gs-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{showCreateTeam ? "Close Form" : "Create Patrol Team"}</span>
+            </button>
+          )}
+        </div>
+
+        {showCreateTeam && (
+          <form
+            onSubmit={handleCreateTeam}
+            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-secondary/40 p-3 md:grid-cols-3"
+          >
+            <label className="text-[12px] text-text-secondary">
+              Team Name
+              <input
+                type="text"
+                required
+                minLength={2}
+                placeholder="e.g., Similipal Rapid Alpha"
+                value={teamName}
+                onChange={(e) => setTeamName(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
+              />
+            </label>
+            <label className="text-[12px] text-text-secondary">
+              Forest Division
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={teamDivision}
+                onChange={(e) => setTeamDivision(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
+              />
+            </label>
+            <label className="text-[12px] text-text-secondary">
+              Team Leader
+              <select
+                value={teamLeaderId}
+                onChange={(e) => setTeamLeaderId(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
+              >
+                <option value="">Select leader (optional)</option>
+                {responders.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ({r.unitCode})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="md:col-span-3 space-y-1.5">
+              <p className="text-[12px] text-text-secondary">Assign Patrol Responders</p>
+              <div className="flex flex-wrap gap-2">
+                {responders.map((r) => {
+                  const checked = teamMemberIds.includes(r.id);
+                  return (
+                    <label
+                      key={r.id}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-[12px]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setTeamMemberIds((prev) =>
+                            e.target.checked
+                              ? [...prev, r.id]
+                              : prev.filter((id) => id !== r.id),
+                          )
+                        }
+                        className="accent-primary"
+                      />
+                      <span>{r.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="md:col-span-3 flex justify-end">
+              <button
+                type="submit"
+                disabled={savingTeam}
+                className="gs-btn-primary rounded-xl px-4 py-1.5 text-[12px] font-medium disabled:opacity-60"
+              >
+                {savingTeam ? "Creating..." : "Save Patrol Team"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {teams.length === 0 ? (
+          <p className="text-[12px] text-text-muted">
+            No custom multi-responder patrol teams grouped yet. Individual active responder units above are ready for dispatch.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {teams.map((team) => {
+              const leader = responders.find((r) => r.id === team.leaderResponderId);
+              return (
+                <div
+                  key={team.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface-secondary/35 p-3 text-[12px]"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground">{team.name}</span>
+                      <StatusBadge tone={team.isActive ? "success" : "neutral"}>
+                        {team.isActive ? "Active" : "Paused"}
+                      </StatusBadge>
+                    </div>
+                    <p className="text-text-secondary">
+                      Division: {team.divisionId} · Members: {team.memberResponderIds.length}
+                      {leader ? ` · Leader: ${leader.name}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleTeamActive(team)}
+                    className="gs-btn-secondary shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium"
+                  >
+                    {team.isActive ? "Deactivate" : "Activate"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </SurfaceCard>
+
+      {historyResponderId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/35 p-4 backdrop-blur-[1px]"
+        >
+          <div className="gs-surface-raised max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl p-5">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-[16px] font-semibold text-foreground">
+                Responder Assignment History
+              </h3>
+              <button
+                type="button"
+                onClick={() => setHistoryResponderId(null)}
+                className="gs-btn-secondary rounded-lg p-1.5"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {loadingHistory ? (
+              <p className="text-[13px] text-text-secondary">Loading assignment history...</p>
+            ) : historyItems.length === 0 ? (
+              <p className="text-[13px] text-text-secondary">
+                No past or active assignment logs found for this unit.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {historyItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-border bg-surface-secondary/40 p-3 text-[12px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">
+                        {item.incident?.title ?? `Incident ${item.incident?.id ?? item.id}`}
+                      </span>
+                      <StatusBadge tone={item.status === "COMPLETED" ? "success" : "info"}>
+                        {item.status}
+                      </StatusBadge>
+                    </div>
+                    {item.instructions && (
+                      <p className="mt-1 text-text-secondary">{item.instructions}</p>
+                    )}
+                    <p className="mt-1 font-mono text-[11px] text-text-muted">
+                      Assigned {new Date(item.createdAt).toLocaleString()}
+                      {item.completedAt
+                        ? ` · Completed ${new Date(item.completedAt).toLocaleString()}`
+                        : ""}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <ActionConfirmationDialog
         open={Boolean(pendingResponder && activeIncident)}

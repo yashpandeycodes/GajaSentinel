@@ -224,20 +224,54 @@ export class PgPersistenceAdapter implements PersistencePort {
     status: ResponderOperationalStatus,
     options?: { activeDuty?: boolean; trackingConsent?: boolean },
   ): Promise<void> {
-    await this.pg.query(
-      `UPDATE responders
-       SET
-         status = $2,
-         active_duty = COALESCE($3, active_duty),
-         tracking_consent = COALESCE($4, tracking_consent),
-         updated_at = NOW()
-       WHERE id = $1`,
-      [
+    let updatedLegacy = false;
+    try {
+      const result = await this.pg.query(
+        `UPDATE responders
+         SET
+           status = $2,
+           active_duty = COALESCE($3, active_duty),
+           tracking_consent = COALESCE($4, tracking_consent),
+           updated_at = NOW()
+         WHERE id = $1`,
+        [
+          responderId,
+          status,
+          options?.activeDuty ?? null,
+          options?.trackingConsent ?? null,
+        ],
+      );
+      updatedLegacy = (result.rowCount ?? 0) > 0;
+    } catch {
+      // Fall back to Member 2's Prisma ResponderProfile table below
+    }
+
+    if (
+      updatedLegacy ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         responderId,
-        status,
-        options?.activeDuty ?? null,
-        options?.trackingConsent ?? null,
-      ],
+      )
+    ) {
+      return;
+    }
+
+    const prismaStatusMap: Record<
+      ResponderOperationalStatus,
+      'AVAILABLE' | 'ASSIGNED' | 'EN_ROUTE' | 'ON_SITE' | 'UNAVAILABLE' | 'OFF_DUTY'
+    > = {
+      available: 'AVAILABLE',
+      dispatched: 'EN_ROUTE',
+      on_scene: 'ON_SITE',
+      unavailable: 'UNAVAILABLE',
+      offline: 'OFF_DUTY',
+    };
+    const mappedStatus = prismaStatusMap[status] ?? 'OFF_DUTY';
+
+    await this.pg.query(
+      `UPDATE "ResponderProfile"
+       SET "status" = $2::"ResponderStatus", "updatedAt" = NOW()
+       WHERE "id" = $1::uuid`,
+      [responderId, mappedStatus],
     );
   }
 

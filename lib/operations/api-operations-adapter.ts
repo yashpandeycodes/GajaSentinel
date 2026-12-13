@@ -37,15 +37,34 @@ interface BackendUserRef {
 
 interface BackendAnalysisRow {
   id: string;
+  modelName?: string | null;
   status: string;
   elephantDetected?: boolean | null;
   elephantCount?: number | null;
   confidence?: number | null;
   riskLevel?: string | null;
   summary?: string | null;
+  observations?: Record<string, unknown> | unknown[] | null;
+  rawResponse?: Record<string, unknown> | null;
   requiresHumanVerification?: boolean;
   createdAt: string;
   completedAt?: string | null;
+}
+
+interface BackendOpsMetadata {
+  verificationNote?: string;
+  resolutionNote?: string;
+  rejectionReason?: string;
+  rejectedAtIso?: string;
+  officerReviewStatus?: OfficerVerificationStatus;
+  aiOverrides?: {
+    species?: string;
+    elephantCount?: number;
+    correctedTranscript?: string;
+    duplicateOverride?: "CONFIRMED_DUPLICATE" | "NOT_DUPLICATE";
+    officerComment?: string;
+    overriddenAtIso?: string;
+  };
 }
 
 interface BackendReportRow {
@@ -59,12 +78,14 @@ interface BackendReportRow {
   district?: string | null;
   elephantCount?: number | null;
   imageUrl?: string | null;
+  videoUrl?: string | null;
   audioUrl?: string | null;
   status: string;
   observedAt: string;
   createdAt: string;
   reporter?: { id: string; name: string } | null;
   analyses?: BackendAnalysisRow[];
+  opsMetadata?: BackendOpsMetadata;
 }
 
 interface BackendResponderRow {
@@ -94,6 +115,7 @@ interface BackendAssignmentRow {
   responder?: BackendResponderRow | null;
   assignedBy?: BackendUserRef | null;
   incident?: { id: string; title?: string } | null;
+  opsMetadata?: BackendOpsMetadata;
 }
 
 interface BackendIncidentRow {
@@ -115,6 +137,7 @@ interface BackendIncidentRow {
   verifiedBy?: BackendUserRef | null;
   reports?: BackendReportRow[];
   assignments?: BackendAssignmentRow[];
+  opsMetadata?: BackendOpsMetadata;
 }
 
 function buildApiUrl(path: string): string {
@@ -333,17 +356,59 @@ function mapResponderAvailability(status: string): ResponderAvailabilityStatus {
 function mapAssignmentStatus(
   status: string,
 ): ResponderAssignment["status"] {
-  if (status === "COMPLETED" || status === "CANCELLED" || status === "REJECTED") {
-    return "COMPLETED";
-  }
+  if (status === "REJECTED") return "REJECTED";
+  if (status === "CANCELLED") return "CANCELLED";
+  if (status === "COMPLETED") return "COMPLETED";
   if (status === "ACCEPTED" || status === "EN_ROUTE" || status === "ON_SITE") {
     return "ACKNOWLEDGED";
   }
   return "ACTIVE";
 }
 
+function asObj(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function extractVoiceFields(analyses?: BackendAnalysisRow[]) {
+  for (const item of analyses ?? []) {
+    const raw = asObj(item.rawResponse);
+    const obs = asObj(item.observations);
+    const src = raw ?? obs;
+    if (!src) continue;
+    const originalTranscript =
+      typeof src.originalTranscript === "string" ? src.originalTranscript : undefined;
+    const translatedTranscript =
+      typeof src.translatedTranscript === "string"
+        ? src.translatedTranscript
+        : typeof src.englishOperationalSummary === "string"
+          ? src.englishOperationalSummary
+          : undefined;
+    const odiaSummary =
+      typeof src.odiaCitizenSummary === "string" ? src.odiaCitizenSummary : undefined;
+    const detectedLanguage =
+      typeof src.detectedLanguage === "string" ? src.detectedLanguage : undefined;
+    if (originalTranscript || translatedTranscript || odiaSummary) {
+      return {
+        originalTranscript,
+        translatedTranscript,
+        odiaSummary,
+        detectedLanguage,
+        confidence: typeof item.confidence === "number" ? item.confidence : undefined,
+      };
+    }
+  }
+  return null;
+}
+
 function mapAnalysisToEvidence(
   analyses?: BackendAnalysisRow[],
+  reportContext?: {
+    hasCoordinates?: boolean;
+    linkedReportCount?: number;
+    overrides?: BackendOpsMetadata["aiOverrides"];
+  },
 ): EvidenceAssessment {
   const latest = analyses?.[0];
   if (!latest) {
@@ -361,6 +426,21 @@ function mapAnalysisToEvidence(
     };
   }
 
+  const voiceData = extractVoiceFields(analyses);
+  const imageAnalysis = (analyses ?? []).find((a) => {
+    const raw = asObj(a.rawResponse);
+    return !raw || (typeof raw.originalTranscript !== "string" && typeof raw.odiaCitizenSummary !== "string");
+  });
+
+  const baseObs: string[] = latest.summary ? [latest.summary] : [];
+  if (Array.isArray(latest.observations)) {
+    for (const entry of latest.observations) {
+      if (typeof entry === "string" && !baseObs.includes(entry)) {
+        baseObs.push(entry);
+      }
+    }
+  }
+
   return {
     status:
       latest.status === "COMPLETED"
@@ -370,22 +450,52 @@ function mapAnalysisToEvidence(
           : latest.status === "PROCESSING"
             ? "PROCESSING"
             : "QUEUED",
-    summary: latest.summary ?? undefined,
+    summary: reportContext?.overrides?.officerComment
+      ? `${latest.summary ?? ""} [Officer override note: ${reportContext.overrides.officerComment}]`.trim()
+      : latest.summary ?? undefined,
     possibleSpecies:
-      latest.elephantDetected === true
+      reportContext?.overrides?.species ??
+      (latest.elephantDetected === true
         ? "Asian Elephant (Elephas maximus)"
-        : undefined,
+        : undefined),
     estimatedCountLabel:
-      latest.elephantCount !== null && latest.elephantCount !== undefined
-        ? `${latest.elephantCount} observed`
-        : undefined,
-    contextualObservations: latest.summary ? [latest.summary] : [],
+      reportContext?.overrides?.elephantCount !== undefined
+        ? `${reportContext.overrides.elephantCount} (officer override)`
+        : latest.elephantCount !== null && latest.elephantCount !== undefined
+          ? `${latest.elephantCount} observed`
+          : undefined,
+    confidence: typeof latest.confidence === "number" ? latest.confidence : undefined,
+    confidenceBreakdown: {
+      ...(typeof imageAnalysis?.confidence === "number"
+        ? { imageEvidence: imageAnalysis.confidence }
+        : typeof latest.confidence === "number"
+          ? { imageEvidence: latest.confidence }
+          : {}),
+      ...(voiceData?.confidence !== undefined
+        ? { voiceInterpretation: voiceData.confidence }
+        : {}),
+      ...(reportContext?.hasCoordinates !== undefined
+        ? { locationAccuracy: reportContext.hasCoordinates ? 0.85 : 0.25 }
+        : {}),
+      ...(typeof latest.confidence === "number"
+        ? { reportConsistency: latest.confidence }
+        : {}),
+      ...(reportContext?.linkedReportCount !== undefined
+        ? {
+            incidentCorrelation: Math.min(
+              0.95,
+              0.45 + Math.min(3, reportContext.linkedReportCount) * 0.15,
+            ),
+          }
+        : {}),
+    },
+    contextualObservations: baseObs,
     limitations: [
       "AI assessment requires human Forest Officer verification before dispatch.",
     ],
     uncertainties: [],
     suggestedVerificationSteps: [
-      "Review linked sighting reports and confirm risk level.",
+      "Review linked sighting reports, audio transcript, and confirm risk level.",
     ],
     assessedAtIso: latest.completedAt ?? latest.createdAt,
     isDemo: false,
@@ -421,6 +531,10 @@ function mapResponder(
 }
 
 function mapReportToCitizenSighting(row: BackendReportRow): CitizenSighting {
+  const voice = extractVoiceFields(row.analyses);
+  const officerVerification =
+    row.opsMetadata?.officerReviewStatus ?? mapReportStatusToOfficerVerification(row.status);
+
   return {
     id: row.id,
     reporterUserId: row.reporterId,
@@ -435,11 +549,41 @@ function mapReportToCitizenSighting(row: BackendReportRow): CitizenSighting {
       Number.isFinite(row.latitude) && Number.isFinite(row.longitude),
     hasPhotoEvidence: Boolean(row.imageUrl),
     photoPreviewUrl: row.imageUrl ?? undefined,
-    hasVoiceEvidence: Boolean(row.audioUrl),
+    hasVideoEvidence: Boolean(row.videoUrl),
+    videoPreviewUrl: row.videoUrl ?? undefined,
+    hasVoiceEvidence: Boolean(row.audioUrl || voice),
     audioPreviewUrl: row.audioUrl ?? undefined,
-    verificationStatus: mapReportStatusToOfficerVerification(row.status),
+    voiceTranscript:
+      row.opsMetadata?.aiOverrides?.correctedTranscript ?? voice?.originalTranscript,
+    voiceTranslatedTranscript: voice?.translatedTranscript,
+    odiaSummary: voice?.odiaSummary,
+    detectedLanguage: voice?.detectedLanguage,
+    verificationStatus: officerVerification,
     citizenVerificationStatus: mapReportStatusToCitizenVerification(row.status),
+    officerNote: row.opsMetadata?.verificationNote,
     linkedIncidentId: row.incidentId ?? undefined,
+    aiOverrides: row.opsMetadata?.aiOverrides,
+    isDemo: false,
+  };
+}
+
+function mapBackendAssignment(a: BackendAssignmentRow): ResponderAssignment {
+  return {
+    id: a.id,
+    incidentId: a.incidentId,
+    responderId: a.responderId,
+    unitCode: `UNIT-${a.responderId.slice(0, 4).toUpperCase()}`,
+    responderName:
+      a.responder?.user?.name ?? a.responder?.designation ?? "Assigned Unit",
+    status: mapAssignmentStatus(a.status),
+    instructions: a.instructions ?? "Proceed to verified incident area.",
+    assignedAtIso: a.createdAt,
+    assignedBy: a.assignedBy?.name ?? "Forest Officer",
+    acknowledgedAtIso: a.acceptedAt ?? undefined,
+    acceptedAtIso: a.acceptedAt ?? undefined,
+    arrivedAtIso: a.arrivedAt ?? undefined,
+    completedAtIso: a.completedAt ?? undefined,
+    rejectionReason: a.opsMetadata?.rejectionReason,
     isDemo: false,
   };
 }
@@ -449,30 +593,18 @@ function mapIncident(
   linkedReports: BackendReportRow[],
   assignmentsForIncident: BackendAssignmentRow[],
 ): Incident {
+  const assignmentHistory = assignmentsForIncident.map(mapBackendAssignment);
   const activeRaw = assignmentsForIncident.find((a) =>
     ["PENDING", "ACCEPTED", "EN_ROUTE", "ON_SITE"].includes(a.status),
   );
-
-  const activeAssignment: ResponderAssignment | undefined = activeRaw
-    ? {
-        id: activeRaw.id,
-        incidentId: row.id,
-        responderId: activeRaw.responderId,
-        unitCode: `UNIT-${activeRaw.responderId.slice(0, 4).toUpperCase()}`,
-        responderName:
-          activeRaw.responder?.user?.name ??
-          activeRaw.responder?.designation ??
-          "Assigned Unit",
-        status: mapAssignmentStatus(activeRaw.status),
-        instructions: activeRaw.instructions ?? "Proceed to verified incident area.",
-        assignedAtIso: activeRaw.createdAt,
-        assignedBy: activeRaw.assignedBy?.name ?? "Forest Officer",
-        acknowledgedAtIso: activeRaw.acceptedAt ?? undefined,
-        isDemo: false,
-      }
-    : undefined;
+  const activeAssignment = activeRaw ? mapBackendAssignment(activeRaw) : undefined;
 
   const firstAnalysis = linkedReports.flatMap((r) => r.analyses ?? []);
+  const latestOverrides = linkedReports.find((r) => r.opsMetadata?.aiOverrides)?.opsMetadata
+    ?.aiOverrides;
+  const verificationNote =
+    row.opsMetadata?.verificationNote ??
+    linkedReports.find((r) => r.opsMetadata?.verificationNote)?.opsMetadata?.verificationNote;
 
   return {
     id: row.id,
@@ -495,7 +627,14 @@ function mapIncident(
     primaryReportId: linkedReports[0]?.id,
     assignedResponderId: activeAssignment?.responderId,
     activeAssignment,
-    evidenceAssessment: mapAnalysisToEvidence(firstAnalysis),
+    assignmentHistory,
+    verificationNote,
+    resolutionNote: row.opsMetadata?.resolutionNote,
+    evidenceAssessment: mapAnalysisToEvidence(firstAnalysis, {
+      hasCoordinates: Number.isFinite(row.latitude) && Number.isFinite(row.longitude),
+      linkedReportCount: linkedReports.length,
+      overrides: latestOverrides,
+    }),
     relatedSightings: linkedReports.map((r) => ({
       id: r.id,
       reportId: r.id,
@@ -540,7 +679,8 @@ function mapPendingReportAsIncident(row: BackendReportRow): Incident {
     reportedAtIso: row.createdAt,
     updatedAtIso: row.createdAt,
     priority: "UNASSESSED",
-    verificationStatus: mapReportStatusToOfficerVerification(row.status),
+    verificationStatus:
+      row.opsMetadata?.officerReviewStatus ?? mapReportStatusToOfficerVerification(row.status),
     operationalStatus: "OPEN",
     sourceType: "CITIZEN_REPORT",
     elephantCount: mapIntToHerdCount(row.elephantCount),
@@ -548,7 +688,12 @@ function mapPendingReportAsIncident(row: BackendReportRow): Incident {
     summary: row.description,
     associatedReportIds: [row.id],
     primaryReportId: row.id,
-    evidenceAssessment: mapAnalysisToEvidence(row.analyses),
+    verificationNote: row.opsMetadata?.verificationNote,
+    evidenceAssessment: mapAnalysisToEvidence(row.analyses, {
+      hasCoordinates: Number.isFinite(row.latitude) && Number.isFinite(row.longitude),
+      linkedReportCount: 1,
+      overrides: row.opsMetadata?.aiOverrides,
+    }),
     relatedSightings: [],
     settlementExposures: [],
     isDemo: false,
@@ -609,6 +754,62 @@ function buildEvents(
       referenceId: asg.id,
       isDemo: false,
     });
+    if (asg.acceptedAt) {
+      events.push({
+        id: `evt-asg-acc-${asg.id}`,
+        incidentId: asg.incidentId,
+        type: "STATUS_UPDATED",
+        timestampIso: asg.acceptedAt,
+        actorType: "RESPONDER",
+        actorLabel: asg.responder?.user?.name ?? "Field Responder",
+        title: "Assignment accepted by responder",
+        description: "Patrol team acknowledged dispatch.",
+        referenceId: asg.id,
+        isDemo: false,
+      });
+    }
+    if (asg.arrivedAt) {
+      events.push({
+        id: `evt-asg-arr-${asg.id}`,
+        incidentId: asg.incidentId,
+        type: "STATUS_UPDATED",
+        timestampIso: asg.arrivedAt,
+        actorType: "RESPONDER",
+        actorLabel: asg.responder?.user?.name ?? "Field Responder",
+        title: "Responder arrived on site",
+        description: "Field unit confirmed perimeter arrival.",
+        referenceId: asg.id,
+        isDemo: false,
+      });
+    }
+    if (asg.opsMetadata?.rejectionReason) {
+      events.push({
+        id: `evt-asg-rej-${asg.id}`,
+        incidentId: asg.incidentId,
+        type: "STATUS_UPDATED",
+        timestampIso: asg.opsMetadata.rejectedAtIso ?? asg.updatedAt,
+        actorType: "RESPONDER",
+        actorLabel: asg.responder?.user?.name ?? "Field Responder",
+        title: "Assignment rejected (reassessment triggered)",
+        description: asg.opsMetadata.rejectionReason,
+        referenceId: asg.id,
+        isDemo: false,
+      });
+    }
+    if (asg.completedAt) {
+      events.push({
+        id: `evt-asg-done-${asg.id}`,
+        incidentId: asg.incidentId,
+        type: "STATUS_UPDATED",
+        timestampIso: asg.completedAt,
+        actorType: "RESPONDER",
+        actorLabel: asg.responder?.user?.name ?? "Field Responder",
+        title: "Field assignment completed",
+        description: "Patrol deployment marked complete.",
+        referenceId: asg.id,
+        isDemo: false,
+      });
+    }
   }
 
   return events.sort(
@@ -732,23 +933,38 @@ export class ApiOperationsAdapter implements OperationsAdapter {
     note?: string;
     actor: AuthenticatedUser;
   }): Promise<OperationsServiceResult<Incident>> {
-    // Pending citizen sighting report -> verify/reject via Member 2 /reports/[id]/verify
+    // Pending citizen sighting report -> verify/reject/review via Member 2 /reports/[id]/verify
     if (params.incidentId.startsWith(REPORT_PREFIX)) {
       const reportId = params.incidentId.slice(REPORT_PREFIX.length);
-      if (params.verificationStatus === "UNDER_REVIEW") {
-        return this.getIncidentDetail(params.incidentId);
-      }
-
-      const isReject =
-        params.verificationStatus === "REJECTED" ||
-        params.verificationStatus === "UNABLE_TO_VERIFY";
-
-      if (isReject) {
+      if (
+        params.verificationStatus === "UNDER_REVIEW" ||
+        params.verificationStatus === "MORE_INFO_REQUIRED" ||
+        params.verificationStatus === "UNABLE_TO_VERIFY"
+      ) {
         const res = await fetchJson<{ report: BackendReportRow }>(
           API_ENDPOINTS.reports.verify(reportId),
           {
             method: "PATCH",
-            body: JSON.stringify({ decision: "REJECT" }),
+            body: JSON.stringify({
+              decision: "REVIEW",
+              reviewStatus: params.verificationStatus,
+              ...(params.note?.trim() ? { note: params.note.trim() } : {}),
+            }),
+          },
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+        return this.getIncidentDetail(params.incidentId);
+      }
+
+      if (params.verificationStatus === "REJECTED") {
+        const res = await fetchJson<{ report: BackendReportRow }>(
+          API_ENDPOINTS.reports.verify(reportId),
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              decision: "REJECT",
+              ...(params.note?.trim() ? { note: params.note.trim() } : {}),
+            }),
           },
         );
         if (!res.ok) return { ok: false, error: res.error };
@@ -761,7 +977,7 @@ export class ApiOperationsAdapter implements OperationsAdapter {
       if (params.verificationStatus !== "VERIFIED") {
         return fail(
           "INVALID_TRANSITION",
-          "Backend report verification supports VERIFIED or REJECTED decisions.",
+          "Backend report verification supports VERIFIED, REJECTED, UNDER_REVIEW, MORE_INFO_REQUIRED, or UNABLE_TO_VERIFY.",
         );
       }
 
@@ -780,6 +996,7 @@ export class ApiOperationsAdapter implements OperationsAdapter {
           decision: "VERIFY",
           title: fallbackTitle.slice(0, 200),
           riskLevel: "MEDIUM",
+          ...(params.note?.trim() ? { note: params.note.trim() } : {}),
         }),
       });
       if (!verifyRes.ok) return { ok: false, error: verifyRes.error };
@@ -800,7 +1017,10 @@ export class ApiOperationsAdapter implements OperationsAdapter {
           API_ENDPOINTS.incidents.status(params.incidentId),
           {
             method: "PATCH",
-            body: JSON.stringify({ status: "UNDER_REVIEW" }),
+            body: JSON.stringify({
+              status: "UNDER_REVIEW",
+              ...(params.note?.trim() ? { verificationNote: params.note.trim() } : {}),
+            }),
           },
         );
         if (!patchRes.ok) return { ok: false, error: patchRes.error };
@@ -825,7 +1045,10 @@ export class ApiOperationsAdapter implements OperationsAdapter {
           API_ENDPOINTS.incidents.status(params.incidentId),
           {
             method: "PATCH",
-            body: JSON.stringify({ status: "VERIFIED" }),
+            body: JSON.stringify({
+              status: "VERIFIED",
+              ...(params.note?.trim() ? { verificationNote: params.note.trim() } : {}),
+            }),
           },
         );
         if (!step2.ok) return { ok: false, error: step2.error };
@@ -887,7 +1110,12 @@ export class ApiOperationsAdapter implements OperationsAdapter {
       API_ENDPOINTS.incidents.status(params.incidentId),
       {
         method: "PATCH",
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({
+          status: nextStatus,
+          ...(params.resolutionNote?.trim()
+            ? { resolutionNote: params.resolutionNote.trim() }
+            : {}),
+        }),
       },
     );
     if (!res.ok) return { ok: false, error: res.error };
@@ -930,7 +1158,14 @@ export class ApiOperationsAdapter implements OperationsAdapter {
     status: Exclude<RelatedSightingStatus, "SUGGESTED">;
     actor: AuthenticatedUser;
   }): Promise<OperationsServiceResult<Incident>> {
-    void params;
+    await fetchJson(API_ENDPOINTS.ai.correlations, {
+      method: "PATCH",
+      body: JSON.stringify({
+        correlationId: params.relatedSightingId,
+        reviewStatus: params.status === "CONFIRMED" ? "LINKED" : "DISMISSED",
+        reviewNotes: `Reviewed by ${params.actor.fullName} from Incident Detail panel`,
+      }),
+    }).catch(() => null);
     return this.getIncidentDetail(params.incidentId);
   }
 

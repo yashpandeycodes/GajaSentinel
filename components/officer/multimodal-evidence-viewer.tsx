@@ -9,8 +9,11 @@ import {
   Expand,
   FileAudio,
   FileText,
+  Languages,
   MapPin,
+  ShieldCheck,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import { SectionHeader } from "@/components/shared/section-header";
@@ -345,6 +348,126 @@ export function MultimodalEvidenceViewer({
               </p>
             </div>
           </div>
+
+          {/* Video Evidence Section */}
+          {(activeReport.videoPreviewUrl || activeReport.hasVideoEvidence) && (
+            <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+                  <Video className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Video Evidence
+                </span>
+                <span className="text-[11px] text-text-muted">
+                  {activeReport.videoPreviewUrl ? "Playback ready" : "Metadata only"}
+                </span>
+              </div>
+              {activeReport.videoPreviewUrl ? (
+                <video
+                  controls
+                  src={activeReport.videoPreviewUrl}
+                  className="w-full rounded-lg border border-border bg-black/90 max-h-64"
+                  aria-label={`Video evidence for ${activeReport.id}`}
+                />
+              ) : (
+                <div className="rounded-lg border border-dashed border-border bg-surface-secondary/70 p-4 text-center">
+                  <p className="text-[12px] font-medium text-foreground">
+                    Video clip attached to sighting report
+                  </p>
+                  <p className="mt-1 text-[11px] text-text-muted">
+                    Video playback becomes available once media storage URLs are synced.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Voice Transcript & Odia/English Summary Panel */}
+          {(activeReport.voiceTranscript ||
+            activeReport.voiceTranslatedTranscript ||
+            activeReport.odiaSummary ||
+            activeReport.detectedLanguage) && (
+            <div className="gs-surface-soft rounded-xl border border-border p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+                  <Languages className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Voice Transcript &amp; Odia/English Summary
+                </span>
+                {activeReport.detectedLanguage && (
+                  <StatusBadge tone="neutral">
+                    Detected: {activeReport.detectedLanguage}
+                  </StatusBadge>
+                )}
+              </div>
+
+              {activeReport.voiceTranscript && (
+                <div className="space-y-1">
+                  <p className="text-[11px] font-medium text-text-muted">
+                    Original transcript
+                  </p>
+                  <p className="text-[13px] text-foreground leading-relaxed">
+                    {activeReport.voiceTranscript}
+                  </p>
+                </div>
+              )}
+
+              {activeReport.voiceTranslatedTranscript && (
+                <div className="space-y-1 border-t border-border-subtle pt-2.5">
+                  <p className="text-[11px] font-medium text-text-muted">
+                    English translation / operational summary
+                  </p>
+                  <p className="text-[13px] text-text-secondary leading-relaxed">
+                    {activeReport.voiceTranslatedTranscript}
+                  </p>
+                </div>
+              )}
+
+              {activeReport.odiaSummary && (
+                <div className="space-y-1 border-t border-border-subtle pt-2.5">
+                  <p className="text-[11px] font-medium text-text-muted">
+                    Odia citizen summary (ଓଡ଼ିଆ ସାରାଂଶ)
+                  </p>
+                  <p className="text-[13px] text-text-secondary leading-relaxed">
+                    {activeReport.odiaSummary}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Officer AI Override Summary if recorded */}
+          {activeReport.aiOverrides && (
+            <div className="rounded-xl border border-[#CADCCA] bg-primary-soft/60 p-3.5 space-y-1.5 text-[12px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Officer AI Interpretation Override
+                </span>
+                {activeReport.aiOverrides.overriddenAtIso && (
+                  <span className="font-mono text-[11px] text-text-muted gs-tabular">
+                    {formatShortTimestamp(activeReport.aiOverrides.overriddenAtIso)}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-3 text-text-secondary">
+                {activeReport.aiOverrides.species && (
+                  <span>Species: {activeReport.aiOverrides.species}</span>
+                )}
+                {activeReport.aiOverrides.elephantCount !== undefined && (
+                  <span>Count: {activeReport.aiOverrides.elephantCount}</span>
+                )}
+                {activeReport.aiOverrides.duplicateOverride && (
+                  <span>
+                    Duplicate: {activeReport.aiOverrides.duplicateOverride}
+                  </span>
+                )}
+              </div>
+              {activeReport.aiOverrides.officerComment && (
+                <p className="text-foreground">
+                  {activeReport.aiOverrides.officerComment}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

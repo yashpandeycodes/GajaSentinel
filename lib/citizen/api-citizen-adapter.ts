@@ -9,6 +9,7 @@ import type {
   SubmissionResult,
   VerificationStatus,
 } from "@/types";
+import type { AlertAckResponseType } from "@/types/citizen";
 import type {
   CitizenReportingAdapter,
   CitizenServiceResult,
@@ -274,6 +275,11 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
       }
 
       const mediaNotes: string[] = [];
+      let imageAssessmentSummary: string | undefined;
+      let voiceTranscript: string | undefined;
+      let voiceTranslatedSummary: string | undefined;
+      let voiceOdiaSummary: string | undefined;
+      let voiceDetectedLanguage: string | undefined;
 
       if (draft.evidence.image) {
         try {
@@ -291,6 +297,19 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
             credentials: "include",
             body: imageForm,
           });
+          if (imgRes.ok) {
+            const imgJson = (await imgRes.json().catch(() => null)) as {
+              data?: {
+                analysis?: {
+                  summary?: string | null;
+                } | null;
+              } | null;
+            } | null;
+            const summary = imgJson?.data?.analysis?.summary?.trim();
+            if (summary) {
+              imageAssessmentSummary = summary;
+            }
+          }
           mediaNotes.push(
             imgRes.ok
               ? "Image analyzed by AI evidence screening"
@@ -325,15 +344,24 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
       if (draft.evidence.audio) {
         try {
           const audioForm = new FormData();
-          const audioExt = draft.evidence.audio.mimeType.includes("ogg")
-            ? "ogg"
-            : draft.evidence.audio.mimeType.includes("wav")
+          const mimeLower = draft.evidence.audio.mimeType.toLowerCase();
+          const audioExt = mimeLower.includes("mpeg") || mimeLower.includes("mp3")
+            ? "mp3"
+            : mimeLower.includes("wav")
               ? "wav"
-              : "webm";
+              : mimeLower.includes("ogg")
+                ? "ogg"
+                : mimeLower.includes("mp4") || mimeLower.includes("m4a")
+                  ? "m4a"
+                  : mimeLower.includes("aac")
+                    ? "aac"
+                    : "webm";
+          const uploadName =
+            draft.evidence.audio.fileName?.trim() || `voice-note.${audioExt}`;
           audioForm.append(
             "file",
             draft.evidence.audio.blob,
-            `voice-note.${audioExt}`,
+            uploadName,
           );
           audioForm.append("reportId", payload.report.id);
           audioForm.append("mode", "sync");
@@ -347,6 +375,37 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
             credentials: "include",
             body: audioForm,
           });
+          if (voiceRes.ok) {
+            const voiceJson = (await voiceRes.json().catch(() => null)) as {
+              data?: {
+                analysis?: {
+                  originalTranscript?: string | null;
+                  translatedTranscript?: string | null;
+                  englishOperationalSummary?: string | null;
+                  odiaCitizenSummary?: string | null;
+                  detectedLanguage?: string | null;
+                } | null;
+              } | null;
+            } | null;
+            const analysis = voiceJson?.data?.analysis;
+            if (analysis) {
+              if (analysis.originalTranscript?.trim()) {
+                voiceTranscript = analysis.originalTranscript.trim();
+              }
+              const translated =
+                analysis.translatedTranscript?.trim() ||
+                analysis.englishOperationalSummary?.trim();
+              if (translated) {
+                voiceTranslatedSummary = translated;
+              }
+              if (analysis.odiaCitizenSummary?.trim()) {
+                voiceOdiaSummary = analysis.odiaCitizenSummary.trim();
+              }
+              if (analysis.detectedLanguage?.trim()) {
+                voiceDetectedLanguage = analysis.detectedLanguage.trim();
+              }
+            }
+          }
           mediaNotes.push(
             voiceRes.ok
               ? "Voice note transcribed for officer triage"
@@ -366,6 +425,11 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
             mediaNotes.length > 0
               ? `Sighting saved to database. ${mediaNotes.join("; ")}.`
               : "Sighting saved to database and queued for Forest Officer verification.",
+          ...(voiceTranscript ? { voiceTranscript } : {}),
+          ...(voiceTranslatedSummary ? { voiceTranslatedSummary } : {}),
+          ...(voiceOdiaSummary ? { voiceOdiaSummary } : {}),
+          ...(voiceDetectedLanguage ? { voiceDetectedLanguage } : {}),
+          ...(imageAssessmentSummary ? { imageAssessmentSummary } : {}),
         },
       };
     } catch {
@@ -430,7 +494,15 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
 
   public async confirmAlertReceived(
     alertId: string,
-  ): Promise<CitizenServiceResult<{ alertId: string; acknowledgedAtIso: string }>> {
+    responseType: AlertAckResponseType = "RECEIVED",
+    note?: string,
+  ): Promise<
+    CitizenServiceResult<{
+      alertId: string;
+      acknowledgedAtIso: string;
+      responseType?: AlertAckResponseType;
+    }>
+  > {
     try {
       const response = await fetch(
         buildApiUrl(API_ENDPOINTS.alerts.acknowledge),
@@ -438,7 +510,11 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ alertId }),
+          body: JSON.stringify({
+            alertId,
+            responseType,
+            ...(note?.trim() ? { note: note.trim() } : {}),
+          }),
         },
       );
       const payload = (await response.json().catch(() => null)) as {
@@ -446,6 +522,7 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
         message?: string;
         alertId?: string;
         acknowledgedAtIso?: string;
+        responseType?: AlertAckResponseType;
       } | null;
 
       if (!response.ok || !payload?.success) {
@@ -464,6 +541,7 @@ export class ApiCitizenAdapter implements CitizenReportingAdapter {
           alertId: payload.alertId ?? alertId,
           acknowledgedAtIso:
             payload.acknowledgedAtIso ?? new Date().toISOString(),
+          responseType: payload.responseType ?? responseType,
         },
       };
     } catch {

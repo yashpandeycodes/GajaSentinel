@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/authorization";
+import { listOpsMetadataByKind } from "@/lib/pg-operational-store";
 import {
   createReportSchema,
   reportQuerySchema,
@@ -134,15 +135,34 @@ export async function GET(request: Request) {
         ],
         skip: (page - 1) * limit,
         take: limit,
+        ...(privileged
+          ? {
+              include: {
+                analyses: {
+                  orderBy: { createdAt: "desc" },
+                  take: 3,
+                },
+              },
+            }
+          : {}),
       }),
 
       prisma.sightingReport.count({ where }),
     ]);
 
+    const metaMap = privileged && reports.length > 0
+      ? await listOpsMetadataByKind("report", reports.map((r) => r.id)).catch(() => new Map())
+      : new Map();
+
+    const enrichedReports = reports.map((r) => ({
+      ...r,
+      ...(metaMap.get(r.id) ? { opsMetadata: metaMap.get(r.id) } : {}),
+    }));
+
     return NextResponse.json(
       {
         success: true,
-        reports,
+        reports: enrichedReports,
         pagination: {
           page,
           limit,

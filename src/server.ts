@@ -293,6 +293,20 @@ export async function createMember3Runtime(options: Member3RuntimeOptions = {}):
               body.payload as unknown as IncidentEventPayload,
               { actorUserId: body.actorUserId },
             );
+            if (
+              body.eventName === 'incident:verified' &&
+              typeof body.payload.incidentId === 'string' &&
+              body.payload.incidentId.length > 0
+            ) {
+              void reassessmentService
+                .handleIncidentVerified(body.payload.incidentId)
+                .catch((reassessErr) => {
+                  logger.warn(
+                    { err: reassessErr, incidentId: body.payload?.incidentId, divisionId },
+                    'Non-blocking patrol reassessment on incident:verified failed',
+                  );
+                });
+            }
             break;
           case 'assignment:created':
           case 'assignment:updated':
@@ -667,6 +681,7 @@ export async function createMember3Runtime(options: Member3RuntimeOptions = {}):
 export async function runStandaloneServer(): Promise<void> {
   const runtime = await createMember3Runtime({
     useInMemoryPersistence: process.env.USE_IN_MEMORY_PERSISTENCE === 'true',
+    enableStaleSweep: true,
   });
   await runtime.start();
 

@@ -21,8 +21,10 @@ import type { LiveRouteObstruction } from "@/hooks/use-realtime-socket";
 import {
   isValidCoordinate,
   projectCoordinate,
+  type MapHotspotPoint,
   type MapIncidentViewModel,
   type MapLayerVisibility,
+  type MapResponderRoute,
   type MapResponderViewModel,
   type SelectedMapEntity,
   type SnapshotCluster,
@@ -41,6 +43,8 @@ interface LiveMapCanvasProps {
   clusters: readonly SnapshotCluster[];
   geofences: readonly SnapshotGeofence[];
   obstructions: readonly LiveRouteObstruction[];
+  hotspots?: readonly MapHotspotPoint[];
+  responderRoutes?: readonly MapResponderRoute[];
   selectedEntity: SelectedMapEntity;
   onSelectEntity: (entity: SelectedMapEntity) => void;
   zoom: number;
@@ -124,6 +128,8 @@ export function LiveMapCanvas({
   clusters,
   geofences,
   obstructions,
+  hotspots = [],
+  responderRoutes = [],
   selectedEntity,
   onSelectEntity,
   zoom,
@@ -198,24 +204,28 @@ export function LiveMapCanvas({
           </g>
 
           {/* Muted Sage Reserve Corridors */}
-          <path
-            d="M40 45 C 180 25, 310 60, 390 140 C 460 215, 430 330, 345 380 C 245 435, 110 400, 50 300 C 12 225, 0 105, 40 45 Z"
-            fill="#DCE7DD"
-            stroke="#C9DACB"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M555 55 C 700 30, 875 50, 955 145 C 995 200, 980 320, 905 375 C 815 435, 680 405, 600 320 C 520 235, 495 115, 555 55 Z"
-            fill="#DCE7DD"
-            stroke="#C9DACB"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M310 410 C 415 365, 570 380, 650 450 C 700 495, 670 580, 580 595 C 480 610, 330 585, 280 515 C 250 475, 265 430, 310 410 Z"
-            fill="#E3ECE2"
-            stroke="#CFDDCF"
-            strokeWidth="1.2"
-          />
+          {layers.corridors && (
+            <g>
+              <path
+                d="M40 45 C 180 25, 310 60, 390 140 C 460 215, 430 330, 345 380 C 245 435, 110 400, 50 300 C 12 225, 0 105, 40 45 Z"
+                fill="#DCE7DD"
+                stroke="#C9DACB"
+                strokeWidth="1.2"
+              />
+              <path
+                d="M555 55 C 700 30, 875 50, 955 145 C 995 200, 980 320, 905 375 C 815 435, 680 405, 600 320 C 520 235, 495 115, 555 55 Z"
+                fill="#DCE7DD"
+                stroke="#C9DACB"
+                strokeWidth="1.2"
+              />
+              <path
+                d="M310 410 C 415 365, 570 380, 650 450 C 700 495, 670 580, 580 595 C 480 610, 330 585, 280 515 C 250 475, 265 430, 310 410 Z"
+                fill="#E3ECE2"
+                stroke="#CFDDCF"
+                strokeWidth="1.2"
+              />
+            </g>
+          )}
 
           {/* Soft Blue Water Body & River */}
           <path
@@ -266,16 +276,106 @@ export function LiveMapCanvas({
             strokeDasharray="6 5"
           />
 
+          {/* Hotspot Density Layer */}
+          {layers.hotspots &&
+            hotspots
+              .filter((spot) => isValidCoordinate(spot.latitude, spot.longitude))
+              .map((spot, idx) => {
+                const proj = projectCoordinate(
+                  spot.latitude,
+                  spot.longitude,
+                  bounds,
+                );
+                const weight = Math.max(
+                  0.25,
+                  Math.min(1, spot.weight ?? spot.incidentCount / 5),
+                );
+                const cx = proj.xPercent * 10;
+                const cy = proj.yPercent * 6.2;
+                const outerR = 28 + weight * 38;
+                const innerR = 14 + weight * 18;
+                const isHigh = weight >= 0.7;
+                return (
+                  <g key={spot.id ?? `hotspot-${idx}`}>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={outerR}
+                      fill={
+                        isHigh
+                          ? "rgba(220, 38, 38, 0.12)"
+                          : "rgba(245, 158, 11, 0.14)"
+                      }
+                    />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={innerR}
+                      fill={
+                        isHigh
+                          ? "rgba(220, 38, 38, 0.22)"
+                          : "rgba(245, 158, 11, 0.24)"
+                      }
+                      stroke={isHigh ? "rgba(185, 28, 28, 0.45)" : "rgba(217, 119, 6, 0.45)"}
+                      strokeWidth="1"
+                    />
+                  </g>
+                );
+              })}
+
+          {/* Responder Dispatch Routes */}
+          {layers.routes &&
+            responderRoutes.map((route) => {
+              const points = route.coordinates
+                .filter(([lat, lng]) => isValidCoordinate(lat, lng))
+                .map(([lat, lng]) => {
+                  const proj = projectCoordinate(lat, lng, bounds);
+                  return `${proj.xPercent * 10},${proj.yPercent * 6.2}`;
+                })
+                .join(" ");
+              if (!points) return null;
+              return (
+                <polyline
+                  key={route.id}
+                  points={points}
+                  fill="none"
+                  stroke="#0D9488"
+                  strokeWidth="2.5"
+                  strokeDasharray="7 5"
+                  strokeLinecap="round"
+                  opacity="0.9"
+                />
+              );
+            })}
+
           {/* PostGIS / Division Geofences */}
           {layers.geofences &&
             geofences.map((fence) => {
-              const isHighRisk =
-                fence.zoneType.toLowerCase().includes("conflict") ||
-                fence.zoneType.toLowerCase().includes("village");
-              const stroke = isHighRisk ? "#C24141" : "#245C43";
-              const fill = isHighRisk
-                ? "rgba(194, 65, 65, 0.08)"
-                : "rgba(36, 92, 67, 0.08)";
+              const tier =
+                fence.dynamicZoneLevel ??
+                (fence.zoneType.toLowerCase().includes("critical")
+                  ? "CRITICAL"
+                  : fence.zoneType.toLowerCase().includes("conflict") ||
+                      fence.zoneType.toLowerCase().includes("village") ||
+                      fence.zoneType.toLowerCase().includes("alert")
+                    ? "ALERT"
+                    : "OBSERVATION");
+              const isSelected =
+                selectedEntity?.kind === "geofence" &&
+                selectedEntity.id === fence.id;
+              const stroke =
+                tier === "CRITICAL"
+                  ? "#DC2626"
+                  : tier === "ALERT"
+                    ? "#EA580C"
+                    : "#D97706";
+              const fill =
+                tier === "CRITICAL"
+                  ? "rgba(220, 38, 38, 0.14)"
+                  : tier === "ALERT"
+                    ? "rgba(234, 88, 12, 0.12)"
+                    : "rgba(217, 119, 6, 0.10)";
+              const dashArray = tier === "CRITICAL" ? undefined : "6 4";
 
               if (
                 fence.fenceKind === "polygon" &&
@@ -300,8 +400,12 @@ export function LiveMapCanvas({
                     points={pointsAttr}
                     fill={fill}
                     stroke={stroke}
-                    strokeWidth="1.75"
-                    strokeDasharray="6 4"
+                    strokeWidth={isSelected ? "3" : "1.75"}
+                    strokeDasharray={dashArray}
+                    className="cursor-pointer"
+                    onClick={() =>
+                      onSelectEntity({ kind: "geofence", id: fence.id })
+                    }
                   />
                 );
               }
@@ -321,15 +425,21 @@ export function LiveMapCanvas({
                   Math.min(110, (radiusMeters / 1000) * 18),
                 );
                 return (
-                  <g key={fence.id}>
+                  <g
+                    key={fence.id}
+                    className="cursor-pointer"
+                    onClick={() =>
+                      onSelectEntity({ kind: "geofence", id: fence.id })
+                    }
+                  >
                     <circle
                       cx={proj.xPercent * 10}
                       cy={proj.yPercent * 6.2}
                       r={radiusSvg}
                       fill={fill}
                       stroke={stroke}
-                      strokeWidth="1.5"
-                      strokeDasharray="5 4"
+                      strokeWidth={isSelected ? "3" : "1.75"}
+                      strokeDasharray={dashArray}
                     />
                     <text
                       x={proj.xPercent * 10}

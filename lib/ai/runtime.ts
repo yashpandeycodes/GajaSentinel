@@ -11,6 +11,7 @@ import type { AiCommanderSpatialContract } from "@/src/contracts/ai.contract";
 import type { GeospatialRepositoryPort } from "@/src/contracts/persistence.contract";
 import { RedisManager } from "@/src/redis/redis-manager";
 import { assertServerSide } from "./config";
+import { PgAIAuditStore, PgForestCommanderStore } from "./adapters/pg-ai-store";
 import { PrismaAIAnalysisAdapter } from "./adapters/prisma-analysis.adapter";
 import type { EvidenceAnalysisNotifier } from "./evidence/analysis-notifier";
 import { SightingVoiceAnalysisPipeline, type SightingVoiceWorkflowStorePort } from "./evidence/audio-analysis-pipeline";
@@ -21,9 +22,11 @@ import {
   type EvidenceHashStorePort,
 } from "./evidence/image-hash";
 import type { EvidenceStoragePort } from "./evidence/image-ingestion";
+import { PgEvidenceStorageAdapter } from "./evidence/pg-media-storage";
 import {
   InMemoryAIAnalysisStore,
   InMemoryAIAuditStore,
+  InMemoryForestCommanderStore,
   type AIAnalysisStorePort,
   type AIAuditStorePort,
   type CorrelationDecisionStorePort,
@@ -108,7 +111,13 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
 
   const geminiClient =
     options.geminiClient ?? new GeminiClientService(options.geminiOptions);
-  const auditStore = options.auditStore ?? new InMemoryAIAuditStore();
+  const usePgStores = Boolean(process.env.DATABASE_URL?.trim()) && process.env.VITEST !== "true";
+  const auditStore =
+    options.auditStore ??
+    (usePgStores ? new PgAIAuditStore() : new InMemoryAIAuditStore());
+  const forestCommanderStore =
+    options.forestCommanderStore ??
+    (usePgStores ? new PgForestCommanderStore() : new InMemoryForestCommanderStore());
   const inMemoryAnalysisStore = new InMemoryAIAnalysisStore();
   const prismaAnalysisStore = process.env.DATABASE_URL?.trim()
     ? new PrismaAIAnalysisAdapter()
@@ -222,6 +231,7 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
   const controlledToolRegistry = createControlledOperationalToolRegistry({
     operationalData,
     recommendationStore,
+    listPreviousPlans: (incidentId) => forestCommanderStore.listPlansByIncident(incidentId),
     spatialContract: options.spatialContract,
   });
 
@@ -250,7 +260,7 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     operationalData,
     spatialContract: options.spatialContract,
     incidentSummarization,
-    store: options.forestCommanderStore,
+    store: forestCommanderStore,
     notifier: evidenceNotifier,
   });
 
@@ -267,7 +277,9 @@ export function createAIRuntime(options: AIRuntimeOptions = {}): AIServerRuntime
     });
   }
 
-  const sharedEvidenceStorage = options.evidenceStorage;
+  const sharedEvidenceStorage =
+    options.evidenceStorage ??
+    (usePgStores ? new PgEvidenceStorageAdapter() : undefined);
 
   const sightingImagePipeline = new SightingImageAnalysisPipeline({
     storage: sharedEvidenceStorage,

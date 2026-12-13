@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/authorization";
-
+import { getOpsMetadata, listOpsMetadataByKind } from "@/lib/pg-operational-store";
 import { incidentIdSchema } from
   "@/lib/validators/incident.validator";
 
@@ -63,12 +63,15 @@ export async function GET(
               },
               select: {
                 id: true,
+                modelName: true,
                 status: true,
                 elephantDetected: true,
                 elephantCount: true,
                 confidence: true,
                 riskLevel: true,
                 summary: true,
+                observations: true,
+                rawResponse: true,
                 requiresHumanVerification: true,
                 createdAt: true,
                 completedAt: true,
@@ -83,6 +86,13 @@ export async function GET(
           },
 
           include: {
+            assignedBy: {
+              select: {
+                id: true,
+                name: true,
+                role: true,
+              },
+            },
             responder: {
               include: {
                 user: {
@@ -109,10 +119,27 @@ export async function GET(
       );
     }
 
+    const [incidentMeta, reportMetaMap, assignmentMetaMap] = await Promise.all([
+      getOpsMetadata("incident", incident.id).catch(() => null),
+      listOpsMetadataByKind("report", incident.reports.map((r) => r.id)).catch(() => new Map()),
+      listOpsMetadataByKind("assignment", incident.assignments.map((a) => a.id)).catch(() => new Map()),
+    ]);
+
     return NextResponse.json(
       {
         success: true,
-        incident,
+        incident: {
+          ...incident,
+          ...(incidentMeta ? { opsMetadata: incidentMeta } : {}),
+          reports: incident.reports.map((r) => ({
+            ...r,
+            ...(reportMetaMap.get(r.id) ? { opsMetadata: reportMetaMap.get(r.id) } : {}),
+          })),
+          assignments: incident.assignments.map((a) => ({
+            ...a,
+            ...(assignmentMetaMap.get(a.id) ? { opsMetadata: assignmentMetaMap.get(a.id) } : {}),
+          })),
+        },
       },
       {
         headers: {

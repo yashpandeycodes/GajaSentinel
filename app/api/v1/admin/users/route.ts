@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/authorization";
 import { hashPassword } from "@/lib/password";
+import { recordGovernanceAudit } from "@/lib/pg-operational-store";
 import { prisma } from "@/lib/prisma";
 
 const createUserSchema = z
@@ -18,6 +19,7 @@ const createUserSchema = z
 const updateUserSchema = z
   .object({
     userId: z.string().uuid(),
+    name: z.string().trim().min(2).max(120).optional(),
     role: z.enum(["CITIZEN", "OFFICER", "RESPONDER", "ADMIN"]).optional(),
     isActive: z.boolean().optional(),
     division: z.string().trim().min(2).max(120).optional(),
@@ -242,7 +244,7 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const { userId, role, isActive, division, designation } = parsed.data;
+  const { userId, name, role, isActive, division, designation } = parsed.data;
   if (userId === auth.user.id) {
     if (role && role !== "ADMIN") {
       return NextResponse.json(
@@ -269,6 +271,7 @@ export async function PATCH(request: Request) {
       await tx.user.update({
         where: { id: userId },
         data: {
+          ...(name ? { name } : {}),
           ...(role ? { role } : {}),
           ...(typeof isActive === "boolean" ? { isActive } : {}),
         },
@@ -331,6 +334,19 @@ export async function PATCH(request: Request) {
         { status: 404 },
       );
     }
+
+    await recordGovernanceAudit({
+      category: "USER_RBAC",
+      actorUserId: auth.user.id,
+      actorName: auth.user.name,
+      action: "USER_PERMISSIONS_UPDATED",
+      targetId: updated.id,
+      details: {
+        role: updated.role,
+        isActive: updated.isActive,
+        division: updated.responderProfile?.division ?? null,
+      },
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/authorization";
+import { getOpsMetadata } from "@/lib/pg-operational-store";
 import { reportIdSchema } from "@/lib/validators/report.validator";
 
 export async function GET(
@@ -38,6 +39,15 @@ export async function GET(
           ? {}
           : { reporterId: auth.user.id }),
       },
+      ...(privileged
+        ? {
+            include: {
+              analyses: {
+                orderBy: { createdAt: "desc" },
+              },
+            },
+          }
+        : {}),
     });
 
     if (!report) {
@@ -50,10 +60,17 @@ export async function GET(
       );
     }
 
+    const opsMetadata = privileged
+      ? await getOpsMetadata("report", report.id).catch(() => null)
+      : null;
+
     return NextResponse.json(
       {
         success: true,
-        report,
+        report: {
+          ...report,
+          ...(opsMetadata ? { opsMetadata } : {}),
+        },
       },
       {
         headers: {

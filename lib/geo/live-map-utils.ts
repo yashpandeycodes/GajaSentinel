@@ -4,6 +4,7 @@ import type {
   LiveResponderStatus,
 } from "@/hooks/use-realtime-socket";
 import type {
+  HerdCountOption,
   Incident,
   IncidentPriority,
   OfficerVerificationStatus,
@@ -23,7 +24,10 @@ export type MapLayerKey =
   | "villages"
   | "clusters"
   | "geofences"
-  | "obstructions";
+  | "obstructions"
+  | "hotspots"
+  | "routes"
+  | "corridors";
 
 export type MapLayerVisibility = Record<MapLayerKey, boolean>;
 
@@ -34,7 +38,44 @@ export const DEFAULT_MAP_LAYERS: MapLayerVisibility = {
   clusters: true,
   geofences: true,
   obstructions: true,
+  hotspots: true,
+  routes: true,
+  corridors: true,
 };
+
+export type DynamicConflictZoneLevel = "OBSERVATION" | "ALERT" | "CRITICAL";
+
+export function classifyDynamicConflictZone(params: {
+  verified: boolean;
+  priority: IncidentPriority | string;
+  nearbyVillageCount?: number;
+}): DynamicConflictZoneLevel {
+  void params.nearbyVillageCount;
+  if (!params.verified) {
+    return "OBSERVATION";
+  }
+  const normalizedPriority = String(params.priority ?? "").trim().toUpperCase();
+  if (normalizedPriority === "CRITICAL") {
+    return "CRITICAL";
+  }
+  return "ALERT";
+}
+
+export interface MapHotspotPoint {
+  id?: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+  incidentCount: number;
+  weight?: number;
+}
+
+export interface MapResponderRoute {
+  id: string;
+  responderLabel: string;
+  incidentLabel: string;
+  coordinates: Array<[number, number]>;
+}
 
 export interface SnapshotIncident {
   id: string;
@@ -44,6 +85,7 @@ export interface SnapshotIncident {
   latitude: number;
   longitude: number;
   locationName?: string;
+  elephantCount?: number | null;
   updatedAt?: string;
 }
 
@@ -66,6 +108,7 @@ export interface SnapshotGeofence {
   center?: GeoCoordinate;
   radiusMeters?: number;
   polygonRing?: readonly GeoCoordinate[];
+  dynamicZoneLevel?: DynamicConflictZoneLevel;
 }
 
 export interface SnapshotVillage {
@@ -121,6 +164,7 @@ export interface MapIncidentViewModel {
   assignedResponderId?: string;
   assignedResponderName?: string;
   associatedReportCount: number;
+  elephantCount?: number | null;
   settlementExposures: Incident["settlementExposures"];
   reportedAtIso: string;
   updatedAtIso: string;
@@ -151,8 +195,12 @@ export type SelectedMapEntity =
   | { kind: "responder"; id: string }
   | { kind: "village"; id: string }
   | { kind: "cluster"; id: string }
+  | { kind: "geofence"; id: string }
   | { kind: "obstruction"; id: string }
   | null;
+
+export type MapDateWindowFilter = "ALL" | "LAST_24H" | "LAST_7D" | "LAST_30D";
+export type MapElephantCountFilter = "ALL" | "2_PLUS" | "5_PLUS";
 
 export interface MapFilterState {
   query: string;
@@ -162,6 +210,8 @@ export interface MapFilterState {
   assignment: "ALL" | "ASSIGNED" | "UNASSIGNED";
   responderAvailability: "ALL" | ResponderAvailabilityStatus;
   sector: string;
+  dateWindow?: MapDateWindowFilter;
+  minElephantCount?: MapElephantCountFilter;
 }
 
 export const DEFAULT_MAP_FILTERS: MapFilterState = {
@@ -172,6 +222,8 @@ export const DEFAULT_MAP_FILTERS: MapFilterState = {
   assignment: "ALL",
   responderAvailability: "ALL",
   sector: "ALL",
+  dateWindow: "ALL",
+  minElephantCount: "ALL",
 };
 
 export interface ViewportBounds {
@@ -373,6 +425,26 @@ export function projectCoordinate(
   };
 }
 
+function parseHerdCountMinimum(
+  value?: HerdCountOption | number | null,
+): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  switch (value) {
+    case "1":
+      return 1;
+    case "2_TO_3":
+      return 2;
+    case "4_TO_6":
+      return 4;
+    case "7_PLUS":
+      return 7;
+    default:
+      return null;
+  }
+}
+
 export function buildMergedMapIncidents(params: {
   snapshotIncidents: readonly SnapshotIncident[];
   operationsIncidents: readonly Incident[];
@@ -406,6 +478,7 @@ export function buildMergedMapIncidents(params: {
           assignedResponderId: inc.assignedResponderId,
           assignedResponderName: inc.activeAssignment?.responderName,
           associatedReportCount: Math.max(inc.associatedReportIds.length, 1),
+          elephantCount: parseHerdCountMinimum(inc.elephantCount),
           settlementExposures: inc.settlementExposures,
           reportedAtIso: inc.reportedAtIso,
           updatedAtIso: inc.updatedAtIso,
@@ -449,6 +522,9 @@ export function buildMergedMapIncidents(params: {
       assignedResponderId: ops?.assignedResponderId,
       assignedResponderName: ops?.activeAssignment?.responderName,
       associatedReportCount: ops ? Math.max(ops.associatedReportIds.length, 1) : 1,
+      elephantCount:
+        parseHerdCountMinimum(ops?.elephantCount) ??
+        parseHerdCountMinimum(snap.elephantCount),
       settlementExposures: ops?.settlementExposures ?? [],
       reportedAtIso: ops?.reportedAtIso ?? snap.updatedAt ?? "",
       updatedAtIso: ops?.updatedAtIso ?? snap.updatedAt ?? "",
@@ -477,6 +553,7 @@ export function buildMergedMapIncidents(params: {
       assignedResponderId: ops.assignedResponderId,
       assignedResponderName: ops.activeAssignment?.responderName,
       associatedReportCount: Math.max(ops.associatedReportIds.length, 1),
+      elephantCount: parseHerdCountMinimum(ops.elephantCount),
       settlementExposures: ops.settlementExposures,
       reportedAtIso: ops.reportedAtIso,
       updatedAtIso: ops.updatedAtIso,
@@ -641,7 +718,39 @@ export function matchesIncidentFilters(
   ) {
     return false;
   }
+
+  if (filters.dateWindow && filters.dateWindow !== "ALL") {
+    const rawIso = incident.reportedAtIso || incident.updatedAtIso;
+    const parsedMs = rawIso ? Date.parse(rawIso) : Number.NaN;
+    if (Number.isNaN(parsedMs)) {
+      return false;
+    }
+    const windowMs =
+      filters.dateWindow === "LAST_24H"
+        ? 24 * 60 * 60 * 1000
+        : filters.dateWindow === "LAST_7D"
+          ? 7 * 24 * 60 * 60 * 1000
+          : 30 * 24 * 60 * 60 * 1000;
+    if (Date.now() - parsedMs > windowMs) {
+      return false;
+    }
+  }
+
+  if (filters.minElephantCount && filters.minElephantCount !== "ALL") {
+    const minThreshold = filters.minElephantCount === "5_PLUS" ? 5 : 2;
+    if ((incident.elephantCount ?? 0) < minThreshold) {
+      return false;
+    }
+  }
+
   return true;
+}
+
+export function filterMapIncidents(
+  incidents: readonly MapIncidentViewModel[],
+  filters: MapFilterState,
+): MapIncidentViewModel[] {
+  return incidents.filter((inc) => matchesIncidentFilters(inc, filters));
 }
 
 export function matchesResponderFilters(
