@@ -543,14 +543,14 @@ export function LandingPage() {
                   </svg>
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#162118]/85 via-[#162118]/40 to-transparent p-4 flex items-end justify-between gap-2">
                     <div key={`${activeScenario.id}-caption`} className="gs-animate-swap">
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-white/80">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-white/90">
                         {activeScenario.badge}
                       </p>
                       <p className="font-display text-[15px] font-semibold text-white">
                         {activeScenario.corridorTitle}
                       </p>
                     </div>
-                    <span className="rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 px-2.5 py-1 font-mono text-[11px] font-medium text-white">
+                    <span className="rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 px-2.5 py-1 font-mono text-[11px] font-medium text-white shrink-0">
                       {SITE_CONFIG.demoIndicator}
                     </span>
                   </div>

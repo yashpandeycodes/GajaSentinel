@@ -43,13 +43,13 @@ export function InitialSplashGate({
 
   if (showSplash) {
     return (
-      <div
+      <main
         className={`transition-opacity duration-300 ${
           fadingOut ? "opacity-0" : "opacity-100"
         }`}
       >
         <SentinelLoader />
-      </div>
+      </main>
     );
   }
 

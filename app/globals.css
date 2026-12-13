@@ -24,17 +24,17 @@
   /* Typography — High-Readability Light Mode Contrast */
   --foreground: #182019;
   --text-secondary: #47534a;
-  --text-muted: #5b675e;
+  --text-muted: #525E55;
 
   /* Hairlines & Borders */
   --border: #D7DDD4;
   --border-subtle: #E1E6DE;
 
-  /* Contextual Semantic Colours */
-  --success: #2F855A;
-  --warning: #B7791F;
-  --danger: #C24141;
-  --info: #426A9C;
+  /* Contextual Semantic Colours (WCAG 2 AA >= 4.5:1 on all light surfaces) */
+  --success: #1D6441;
+  --warning: #7A4908;
+  --danger: #9E2B2B;
+  --info: #3A5F8D;
 
   /* Radii (12-16px card architecture, refined control radii) */
   --radius-sm: 0.5rem;   /* 8px */

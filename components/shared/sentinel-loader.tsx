@@ -225,9 +225,15 @@ export function SentinelLoader({
         </div>
 
         {/* Clean Wordmark Only */}
-        <span className="gs-loader-wordmark text-[12px] font-semibold uppercase tracking-[0.32em]">
-          {title}
-        </span>
+        {fullScreen ? (
+          <h1 className="gs-loader-wordmark font-sans text-[12px] font-semibold uppercase tracking-[0.32em]">
+            {title}
+          </h1>
+        ) : (
+          <span className="gs-loader-wordmark font-sans text-[12px] font-semibold uppercase tracking-[0.32em]">
+            {title}
+          </span>
+        )}
       </div>
     </div>
   );

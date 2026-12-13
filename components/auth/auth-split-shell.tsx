@@ -129,19 +129,19 @@ export function AuthSplitShell({
             <div className="mt-6 pt-5 border-t border-[#E6EAE4] grid grid-cols-3 gap-4 text-[12px]">
               <div>
                 <div className="font-medium text-[#202820]">Citizens</div>
-                <div className="mt-0.5 text-[#737D75]">
+                <div className="mt-0.5 text-[#525D55]">
                   Sightings &amp; alerts
                 </div>
               </div>
               <div>
                 <div className="font-medium text-[#202820]">Officers</div>
-                <div className="mt-0.5 text-[#737D75]">
+                <div className="mt-0.5 text-[#525D55]">
                   Verification &amp; triage
                 </div>
               </div>
               <div>
                 <div className="font-medium text-[#202820]">Responders</div>
-                <div className="mt-0.5 text-[#737D75]">
+                <div className="mt-0.5 text-[#525D55]">
                   Field coordination
                 </div>
               </div>
@@ -150,7 +150,7 @@ export function AuthSplitShell({
         </div>
 
         {/* Subtle Coordinate Caption */}
-        <div className="relative z-10 flex items-center justify-between text-[12px] text-[#737D75] font-mono">
+        <div className="relative z-10 flex items-center justify-between text-[12px] text-[#525D55] font-mono">
           <span>{SITE_CONFIG.officialName}</span>
           <span>Forest Corridor Coordination</span>
         </div>
