@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   CheckCircle2,
   Compass,
@@ -395,8 +396,94 @@ export function LandingPage() {
       </header>
 
       <main className="flex-1">
+        {/* Opening Forest Corridor Video Stage */}
+        <section
+          aria-label="GajaSentinel introduction"
+          className="relative overflow-hidden border-b border-border/60 bg-[#0B150F] min-h-[calc(100svh-68px)] flex items-center justify-center"
+        >
+          {/* Full-bleed background forest corridor video */}
+          <video
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            poster="/images/odisha-corridor-hero.jpg"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_58%] opacity-85"
+          >
+            <source
+              src="/videos/odisha-corridor-opening.mp4"
+              type="video/mp4"
+            />
+          </video>
+
+          {/* Subtle dark readability scrim */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#09120D]/55 via-[#09120D]/25 to-[#09120D]/70"
+          />
+
+          {/* Centered Editorial Title & Subtitle */}
+          <div className="relative z-10 mx-auto max-w-5xl px-6 py-16 text-center flex flex-col items-center gap-5">
+            <span className="gs-animate-fade-up inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#09120D]/65 px-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-[#E6EFE8] backdrop-blur-sm">
+              <span
+                className="gs-pulse-dot h-2 w-2 rounded-full bg-[#68D391] text-[#68D391]"
+                aria-hidden="true"
+              />
+              <span>Odisha Forest Corridor Network</span>
+            </span>
+
+            <h1
+              aria-label={SITE_CONFIG.officialName}
+              className="font-display text-4xl sm:text-6xl lg:text-[76px] font-bold uppercase tracking-[0.14em] text-white"
+            >
+              <span className="sr-only">{SITE_CONFIG.officialName}</span>
+              <span aria-hidden="true" className="inline-flex flex-wrap justify-center">
+                {SITE_CONFIG.officialName.split("").map((char, idx) => (
+                  <span
+                    key={`${char}-${idx}`}
+                    style={{ animationDelay: `${120 + idx * 55}ms` }}
+                    className="gs-hero-char"
+                  >
+                    {char}
+                  </span>
+                ))}
+              </span>
+            </h1>
+
+            <div
+              aria-hidden="true"
+              className="gs-hero-rule-expand h-px w-48 sm:w-72"
+            />
+
+            <p
+              style={{ animationDelay: "520ms" }}
+              className="gs-animate-fade-up max-w-xl rounded-full bg-[#09120D]/50 px-5 py-1.5 text-[14px] sm:text-[16px] font-medium leading-relaxed text-white/95 backdrop-blur-[2px]"
+            >
+              Human&ndash;Elephant Conflict Intelligence &amp; Dynamic Forest
+              Response
+            </p>
+
+            <a
+              href="#overview"
+              style={{ animationDelay: "740ms" }}
+              className="gs-animate-fade-up group mt-2 inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#09120D]/70 px-5 py-2.5 text-[13px] font-semibold text-white backdrop-blur-sm transition-all duration-200 hover:bg-[#13261B]/85 hover:border-white/40"
+            >
+              <span>Explore Command Overview</span>
+              <ArrowDown
+                className="gs-scroll-hint h-4 w-4"
+                aria-hidden="true"
+              />
+            </a>
+          </div>
+        </section>
+
         {/* Hero Section */}
-        <section className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 lg:pt-14 lg:pb-16">
+        <section
+          id="overview"
+          className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 lg:pt-14 lg:pb-16"
+        >
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
             {/* Hero Copy */}
             <div className="lg:col-span-6 space-y-6 gs-animate-fade-up">
@@ -410,12 +497,12 @@ export function LandingPage() {
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.12] tracking-tight text-foreground">
+              <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.12] tracking-tight text-foreground">
                 Protecting Odisha&apos;s Corridors.{" "}
                 <span className="text-primary">
                   Coordinated by Forest Officers.
                 </span>
-              </h1>
+              </h2>
 
               <p className="max-w-xl text-[15px] sm:text-[16px] leading-relaxed text-text-secondary">
                 From Similipal&apos;s sal forests to Satkosia&apos;s riverine
