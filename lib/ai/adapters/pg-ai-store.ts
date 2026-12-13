@@ -1,4 +1,5 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
+import { getSharedPgPool } from "@/lib/pg-shared-pool";
 import {
   InMemoryAIAuditStore,
   InMemoryForestCommanderStore,
@@ -14,22 +15,11 @@ import type {
 } from "../schemas/forest-commander.schemas";
 
 const globalForAiPg = globalThis as unknown as {
-  aiPgPool?: Pool;
   aiSchemaReady?: Promise<void>;
 };
 
 function getAiPool(): Pool | null {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) return null;
-  if (globalForAiPg.aiPgPool) return globalForAiPg.aiPgPool;
-  const pool = new Pool({
-    connectionString,
-    max: 4,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-  globalForAiPg.aiPgPool = pool;
-  return pool;
+  return getSharedPgPool();
 }
 
 async function ensureAiTables(pool: Pool): Promise<void> {
