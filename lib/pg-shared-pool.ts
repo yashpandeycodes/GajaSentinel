@@ -23,8 +23,8 @@ export function getSharedPgPool(): Pool | null {
 
   const pool = new Pool({
     connectionString,
-    max: 5,
-    idleTimeoutMillis: 15_000,
+    max: 2,
+    idleTimeoutMillis: 5_000,
     connectionTimeoutMillis: 5_000,
   });
 
