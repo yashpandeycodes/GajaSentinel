@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   History,
   LocateFixed,
   Navigation,
@@ -13,6 +15,8 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
+import { ActionConfirmationDialog } from "@/components/officer/action-confirmation-dialog";
+import { SampleDataNotice } from "@/components/shared/sample-data-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { useAuth } from "@/hooks/use-auth";
@@ -99,15 +103,22 @@ export function ResponderWorkspace({
 }: ResponderWorkspaceProps) {
   const { session } = useAuth();
   const realtime = useRealtime();
+  const isDemo = Boolean(session?.isDemo);
 
   const [profile, setProfile] = useState<ResponderProfileDto | null>(null);
   const [assignments, setAssignments] = useState<AssignmentDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!isDemo);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "warning" | "critical";
     message: string;
   } | null>(null);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [pendingRejectAssignment, setPendingRejectAssignment] =
+    useState<AssignmentDto | null>(null);
+
+  const effectiveLoading = isDemo ? false : loading;
+  const effectiveAssignmentsError = isDemo ? null : assignmentsError;
 
   // Consent-gated GPS tracking state
   const [trackingConsent, setTrackingConsent] = useState(false);
@@ -126,6 +137,14 @@ export function ResponderWorkspace({
     null,
   );
 
+  // Field observation upload state
+  const [obsAssignmentId, setObsAssignmentId] = useState("");
+  const [obsNote, setObsNote] = useState("");
+  const [obsCount, setObsCount] = useState("");
+  const [obsTag, setObsTag] = useState("HERD_CONFIRMED");
+  const [obsPhoto, setObsPhoto] = useState<File | null>(null);
+  const [obsStatus, setObsStatus] = useState<string | null>(null);
+
   const watchIdRef = useRef<number | null>(null);
   const lastWatchSentRef = useRef<number>(0);
 
@@ -134,6 +153,7 @@ export function ResponderWorkspace({
       return {
         profile: null as ResponderProfileDto | null,
         assignments: [] as AssignmentDto[],
+        assignmentsError: null as string | null,
         feedback: null as {
           tone: "success" | "warning" | "critical";
           message: string;
@@ -169,6 +189,9 @@ export function ResponderWorkspace({
           assignRes.ok && Array.isArray(assignData?.assignments)
             ? assignData.assignments
             : [],
+        assignmentsError: assignRes.ok
+          ? null
+          : `Unable to load assignments (HTTP ${assignRes.status}).`,
         feedback:
           !meRes.ok && meData?.message
             ? { tone: "warning" as const, message: meData.message }
@@ -178,6 +201,7 @@ export function ResponderWorkspace({
       return {
         profile: null as ResponderProfileDto | null,
         assignments: [] as AssignmentDto[],
+        assignmentsError: "Network error while loading assignments.",
         feedback: {
           tone: "critical" as const,
           message: "Failed to load responder workspace from backend.",
@@ -187,30 +211,34 @@ export function ResponderWorkspace({
   }, [session]);
 
   const loadResponderData = useCallback(async () => {
+    if (isDemo) return;
     setLoading(true);
     try {
       const snapshot = await fetchResponderSnapshot();
       if (snapshot.profile) setProfile(snapshot.profile);
       setAssignments(snapshot.assignments);
+      setAssignmentsError(snapshot.assignmentsError);
       if (snapshot.feedback) setFeedback(snapshot.feedback);
     } finally {
       setLoading(false);
     }
-  }, [fetchResponderSnapshot]);
+  }, [fetchResponderSnapshot, isDemo]);
 
   useEffect(() => {
+    if (isDemo) return;
     let active = true;
     void fetchResponderSnapshot().then((snapshot) => {
       if (!active) return;
       if (snapshot.profile) setProfile(snapshot.profile);
       setAssignments(snapshot.assignments);
+      setAssignmentsError(snapshot.assignmentsError);
       if (snapshot.feedback) setFeedback(snapshot.feedback);
       setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [fetchResponderSnapshot, realtime.lastAssignmentSignalAt]);
+  }, [fetchResponderSnapshot, isDemo, realtime.lastAssignmentSignalAt]);
 
   const activeAssignments = useMemo(
     () => assignments.filter((a) => ACTIVE_ASSIGNMENT_STATES.has(a.status)),
@@ -225,6 +253,15 @@ export function ResponderWorkspace({
   const handleShiftStatusChange = async (
     nextStatus: "AVAILABLE" | "UNAVAILABLE" | "OFF_DUTY",
   ) => {
+    if (isDemo) {
+      setFeedback({
+        tone: "warning",
+        message:
+          "Demo Mode active: shift availability updates require an authenticated PostgreSQL Responder session.",
+      });
+      return;
+    }
+
     setBusyActionId(`shift:${nextStatus}`);
     setFeedback(null);
     try {
@@ -269,7 +306,17 @@ export function ResponderWorkspace({
   const handleAssignmentAction = async (
     assignment: AssignmentDto,
     nextStatus: "ACCEPTED" | "REJECTED" | "EN_ROUTE" | "ON_SITE" | "COMPLETED",
+    rejectReason?: string,
   ) => {
+    if (isDemo) {
+      setFeedback({
+        tone: "warning",
+        message:
+          "Demo Mode active: assignment lifecycle updates require an authenticated PostgreSQL Responder session.",
+      });
+      return;
+    }
+
     setBusyActionId(`assign:${assignment.id}:${nextStatus}`);
     setFeedback(null);
     try {
@@ -306,7 +353,9 @@ export function ResponderWorkspace({
           await realtime.emitAssignmentLifecycle("assignment:rejected", {
             assignmentId: assignment.id,
             incidentId: assignment.incidentId,
-            reason: "Rejected by field responder from responder console",
+            reason:
+              rejectReason ||
+              "Rejected by field responder from responder console",
           });
         } else if (nextStatus === "ON_SITE") {
           await realtime.emitAssignmentLifecycle("responder:arrived", {
@@ -423,6 +472,34 @@ export function ResponderWorkspace({
     };
   }, [watchEnabled, trackingConsent, sendCoordinates]);
 
+  const handleCaptureBrowserGpsOnce = () => {
+    if (!trackingConsent) {
+      setLastGpsAck("Enable active-duty GPS tracking consent first.");
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLastGpsAck("Browser geolocation unsupported; enter manual sector coordinates.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const acc = Math.max(pos.coords.accuracy || 15, 1);
+        setManualLat(lat.toFixed(5));
+        setManualLng(lng.toFixed(5));
+        setManualAccuracy(String(Math.round(acc)));
+        void sendCoordinates(lat, lng, acc);
+      },
+      (err) => {
+        setLastGpsAck(
+          `GPS permission/capture failed (${err.message}). Use manual check-in.`,
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+
   const handleManualPing = async () => {
     const lat = Number(manualLat);
     const lng = Number(manualLng);
@@ -500,6 +577,9 @@ export function ResponderWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isDemo && (
+            <SampleDataNotice label="Demo Mode · Live responder APIs disabled" />
+          )}
           <StatusBadge
             tone={
               realtime.socketState === "connected"
@@ -525,14 +605,16 @@ export function ResponderWorkspace({
               Unit: {profile.status}
             </StatusBadge>
           ) : null}
-          <button
-            type="button"
-            onClick={() => void loadResponderData()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-secondary"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
-          </button>
+          {!isDemo && (
+            <button
+              type="button"
+              onClick={() => void loadResponderData()}
+              className="gs-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Refresh
+            </button>
+          )}
         </div>
       </header>
 
@@ -568,7 +650,7 @@ export function ResponderWorkspace({
                       type="button"
                       disabled={busyActionId !== null || isCurrent}
                       onClick={() => void handleShiftStatusChange(st)}
-                      className={`h-8 rounded-lg border px-2.5 text-[12px] font-medium transition ${
+                      className={`min-h-9 rounded-xl border px-3 text-[12px] font-medium transition ${
                         isCurrent
                           ? "border-primary bg-primary text-white"
                           : "border-border bg-surface text-foreground hover:bg-surface-secondary disabled:opacity-60"
@@ -603,23 +685,23 @@ export function ResponderWorkspace({
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <label className="text-[12px] text-text-secondary">
-                Latitude
+                Manual check-in latitude
                 <input
                   type="number"
                   step="0.0001"
                   value={manualLat}
                   onChange={(e) => setManualLat(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                  className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
                 />
               </label>
               <label className="text-[12px] text-text-secondary">
-                Longitude
+                Manual check-in longitude
                 <input
                   type="number"
                   step="0.0001"
                   value={manualLng}
                   onChange={(e) => setManualLng(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                  className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
                 />
               </label>
               <label className="text-[12px] text-text-secondary">
@@ -629,20 +711,36 @@ export function ResponderWorkspace({
                   step="1"
                   value={manualAccuracy}
                   onChange={(e) => setManualAccuracy(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                  className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
                 />
               </label>
             </div>
+
+            {realtime.socketState !== "connected" && (
+              <p className="text-[12px] text-warning">
+                Realtime Socket.IO transport is {realtime.socketState}. Live
+                telemetry broadcasts require an active Socket.IO connection.
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={!trackingConsent}
+                onClick={handleCaptureBrowserGpsOnce}
+                className="gs-btn-primary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+                Capture Browser GPS
+              </button>
+              <button
+                type="button"
+                disabled={!trackingConsent}
                 onClick={() => void handleManualPing()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+                className="gs-btn-secondary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                Send GPS Check-In
+                Send Manual Check-In
               </button>
               <button
                 type="button"
@@ -659,7 +757,7 @@ export function ResponderWorkspace({
                   }
                   setWatchEnabled((prev) => !prev);
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                className="gs-btn-secondary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
                 {watchEnabled ? "Stop Browser GPS Stream" : "Stream Browser GPS"}
@@ -670,11 +768,18 @@ export function ResponderWorkspace({
               <p className="text-[12px] text-text-secondary">{lastGpsAck}</p>
             ) : null}
             {liveSelfLocation ? (
-              <p className="text-[12px] text-text-muted">
-                Latest broadcasted position: {liveSelfLocation.latitude.toFixed(5)},{" "}
-                {liveSelfLocation.longitude.toFixed(5)} ·{" "}
-                {new Date(liveSelfLocation.recordedAt).toLocaleTimeString()}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 text-[12px] text-text-muted">
+                <StatusBadge
+                  tone={liveSelfLocation.isStale ? "warning" : "success"}
+                >
+                  {liveSelfLocation.isStale ? "Stale telemetry" : "Live GPS"}
+                </StatusBadge>
+                <span className="font-mono gs-tabular">
+                  {liveSelfLocation.latitude.toFixed(5)},{" "}
+                  {liveSelfLocation.longitude.toFixed(5)} ·{" "}
+                  {new Date(liveSelfLocation.recordedAt).toLocaleTimeString()}
+                </span>
+              </div>
             ) : null}
           </SurfaceCard>
         </div>
@@ -691,11 +796,26 @@ export function ResponderWorkspace({
             </div>
           </div>
 
-          {loading ? (
+          {effectiveLoading ? (
             <p className="text-[13px] text-text-secondary">Loading assignments...</p>
+          ) : effectiveAssignmentsError ? (
+            <div className="gs-surface-soft rounded-xl p-3.5 space-y-2">
+              <p className="text-[13px] font-medium text-danger">
+                {effectiveAssignmentsError}
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadResponderData()}
+                className="gs-btn-secondary rounded-xl px-3 py-1.5 text-[12px] font-medium"
+              >
+                Retry
+              </button>
+            </div>
           ) : activeAssignments.length === 0 ? (
             <p className="text-[13px] text-text-secondary">
-              No active assignments right now. Stay AVAILABLE to receive officer dispatches.
+              {isDemo
+                ? "Demo Mode: live assignment dispatches are queried from PostgreSQL in authenticated sessions."
+                : "No active assignments right now. Stay AVAILABLE to receive officer dispatches."}
             </p>
           ) : (
             <div className="space-y-3">
@@ -737,7 +857,7 @@ export function ResponderWorkspace({
                           onClick={() =>
                             void handleAssignmentAction(assignment, "ACCEPTED")
                           }
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-white hover:bg-primary-hover disabled:opacity-60"
+                          className="gs-btn-primary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Accept Dispatch
@@ -745,10 +865,8 @@ export function ResponderWorkspace({
                         <button
                           type="button"
                           disabled={busyActionId !== null}
-                          onClick={() =>
-                            void handleAssignmentAction(assignment, "REJECTED")
-                          }
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-60"
+                          onClick={() => setPendingRejectAssignment(assignment)}
+                          className="gs-btn-secondary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium text-danger disabled:opacity-60"
                         >
                           <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                           Reject (Trigger Reassessment)
@@ -794,6 +912,18 @@ export function ResponderWorkspace({
                         Complete Field Response
                       </button>
                     ) : null}
+
+                    {assignment.incident ? (
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${assignment.incident.latitude},${assignment.incident.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="gs-btn-secondary inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open Navigation
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -820,7 +950,7 @@ export function ResponderWorkspace({
                     e.target.value as "low" | "moderate" | "high" | "blocking",
                   )
                 }
-                className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
               >
                 <option value="blocking">Blocking</option>
                 <option value="high">High</option>
@@ -835,7 +965,7 @@ export function ResponderWorkspace({
                 placeholder="e.g., Fallen sal tree blocking Chandaka forest track"
                 value={obstructionDesc}
                 onChange={(e) => setObstructionDesc(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground"
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
               />
             </label>
           </div>
@@ -844,7 +974,7 @@ export function ResponderWorkspace({
               type="button"
               disabled={busyActionId === "obstruction"}
               onClick={() => void handleReportObstruction()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-surface-secondary disabled:opacity-60"
+              className="gs-btn-secondary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[12px] font-medium disabled:opacity-60"
             >
               Emit Road Obstruction Event
             </button>
@@ -852,6 +982,139 @@ export function ResponderWorkspace({
               <span className="text-[12px] text-text-secondary">
                 {obstructionStatus}
               </span>
+            ) : null}
+          </div>
+        </SurfaceCard>
+      ) : null}
+
+      {section !== "history" && activeAssignments.length > 0 ? (
+        <SurfaceCard elevation="raised" padding="md" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Camera className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Upload Field Observation
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <label className="text-[12px] text-text-secondary">
+              Assignment
+              <select
+                value={obsAssignmentId || activeAssignments[0]?.id || ""}
+                onChange={(e) => setObsAssignmentId(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[12px] text-foreground"
+              >
+                {activeAssignments.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.incident?.title ?? a.incidentId}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-[12px] text-text-secondary">
+              Observation Tag
+              <select
+                value={obsTag}
+                onChange={(e) => setObsTag(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[12px] text-foreground"
+              >
+                <option value="HERD_CONFIRMED">Herd Confirmed</option>
+                <option value="DIRECTION_SHIFT">Direction Shift</option>
+                <option value="SAFE_CORRIDOR">Safe Passage Guided</option>
+                <option value="PERIMETER_CLEAR">Perimeter Clear</option>
+              </select>
+            </label>
+
+            <label className="text-[12px] text-text-secondary">
+              Observed Elephants (opt.)
+              <input
+                type="number"
+                min={0}
+                max={500}
+                placeholder="e.g. 6"
+                value={obsCount}
+                onChange={(e) => setObsCount(e.target.value)}
+                className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-2.5 text-[13px] text-foreground"
+              />
+            </label>
+
+            <label className="text-[12px] text-text-secondary">
+              Field Photo (opt.)
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setObsPhoto(e.target.files?.[0] ?? null)}
+                className="mt-1.5 block w-full text-[11px] text-text-secondary"
+              />
+            </label>
+          </div>
+
+          <label className="block text-[12px] text-text-secondary">
+            Field Observation Note
+            <input
+              type="text"
+              placeholder="e.g., 5 adult elephants moving east toward forest buffer, villagers alerted."
+              value={obsNote}
+              onChange={(e) => setObsNote(e.target.value)}
+              className="gs-surface-recessed mt-1 h-9 w-full rounded-xl px-3 text-[13px] text-foreground"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busyActionId === "observation" || isDemo}
+              onClick={async () => {
+                const targetId = obsAssignmentId || activeAssignments[0]?.id;
+                if (!targetId || obsNote.trim().length < 5) {
+                  setObsStatus("Enter at least 5 characters in the observation note.");
+                  return;
+                }
+                setBusyActionId("observation");
+                setObsStatus(null);
+                try {
+                  const form = new FormData();
+                  form.append("observationNote", obsNote.trim());
+                  form.append("conditionTag", obsTag);
+                  if (obsCount.trim()) {
+                    form.append("observedElephantCount", obsCount.trim());
+                  }
+                  if (obsPhoto) {
+                    form.append("file", obsPhoto);
+                  }
+                  const res = await fetch(
+                    API_ENDPOINTS.assignments.observations(targetId),
+                    {
+                      method: "POST",
+                      credentials: "include",
+                      body: form,
+                    },
+                  );
+                  const data = (await res.json().catch(() => null)) as {
+                    success?: boolean;
+                    message?: string;
+                  } | null;
+                  if (res.ok && data?.success) {
+                    setObsStatus("Field observation uploaded and broadcast to command.");
+                    setObsNote("");
+                    setObsCount("");
+                    setObsPhoto(null);
+                  } else {
+                    setObsStatus(data?.message ?? "Failed to upload observation.");
+                  }
+                } finally {
+                  setBusyActionId(null);
+                }
+              }}
+              className="gs-btn-primary inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12px] font-medium disabled:opacity-60"
+            >
+              {busyActionId === "observation"
+                ? "Uploading..."
+                : "Upload Field Observation"}
+            </button>
+            {obsStatus ? (
+              <span className="text-[12px] text-text-secondary">{obsStatus}</span>
             ) : null}
           </div>
         </SurfaceCard>
@@ -903,6 +1166,24 @@ export function ResponderWorkspace({
           )}
         </SurfaceCard>
       ) : null}
+      <ActionConfirmationDialog
+        open={Boolean(pendingRejectAssignment)}
+        title="Reject Dispatch Assignment"
+        description={`Rejecting "${pendingRejectAssignment?.incident?.title ?? pendingRejectAssignment?.incidentId ?? "assignment"}" notifies command to reassess alternate field responders.`}
+        confirmLabel="Confirm Rejection"
+        confirmTone="danger"
+        requireNote
+        noteLabel="Reason for rejecting dispatch"
+        notePlaceholder="Explain terrain, distance, or unit availability constraint..."
+        isDemo={isDemo}
+        onCancel={() => setPendingRejectAssignment(null)}
+        onConfirm={async (note) => {
+          if (!pendingRejectAssignment) return;
+          const target = pendingRejectAssignment;
+          setPendingRejectAssignment(null);
+          await handleAssignmentAction(target, "REJECTED", note);
+        }}
+      />
     </div>
   );
 }

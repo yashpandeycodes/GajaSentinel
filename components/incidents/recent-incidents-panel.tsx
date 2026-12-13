@@ -48,7 +48,7 @@ export function RecentIncidentsPanel({
   loading = false,
 }: RecentIncidentsPanelProps) {
   return (
-    <SurfaceCard elevation="raised" padding="md" className="flex flex-col h-full">
+    <SurfaceCard elevation="raised" padding="md" className="flex flex-col">
       <SectionHeader
         title="High-Priority Incident Queue"
         subtitle="Active verification and field dispatch queue"

@@ -58,18 +58,26 @@ export function SightingReportForm() {
   );
 
   // Track active object URLs so they are always revoked when unmounting
-  const activeUrlsRef = useRef<{ image?: string; audio?: string }>({});
+  const activeUrlsRef = useRef<{ image?: string; video?: string; audio?: string }>({});
   useEffect(() => {
     activeUrlsRef.current = {
       image: draft.evidence.image?.previewUrl,
+      video: draft.evidence.video?.previewUrl,
       audio: draft.evidence.audio?.previewUrl,
     };
-  }, [draft.evidence.image?.previewUrl, draft.evidence.audio?.previewUrl]);
+  }, [
+    draft.evidence.image?.previewUrl,
+    draft.evidence.video?.previewUrl,
+    draft.evidence.audio?.previewUrl,
+  ]);
 
   useEffect(() => {
     return () => {
       if (activeUrlsRef.current.image) {
         URL.revokeObjectURL(activeUrlsRef.current.image);
+      }
+      if (activeUrlsRef.current.video) {
+        URL.revokeObjectURL(activeUrlsRef.current.video);
       }
       if (activeUrlsRef.current.audio) {
         URL.revokeObjectURL(activeUrlsRef.current.audio);
@@ -187,7 +195,7 @@ export function SightingReportForm() {
                   }}
                   disabled={item.id > step}
                   aria-current={isCurrent ? "step" : undefined}
-                  className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  className={`h-full w-full rounded-xl border px-2.5 sm:px-3 py-2 text-left transition-colors ${
                     isCurrent
                       ? "bg-primary-soft border-[#B7D0BC] text-primary"
                       : isCompleted
@@ -198,7 +206,7 @@ export function SightingReportForm() {
                   <div className="text-[11px] font-medium opacity-80">
                     {messages.reportForm.stepPrefix} {item.id}
                   </div>
-                  <div className="mt-0.5 text-[12px] sm:text-[13px] font-semibold truncate">
+                  <div className="mt-0.5 text-[11.5px] sm:text-[13px] font-semibold leading-snug">
                     {item.label}
                   </div>
                 </button>
@@ -229,11 +237,18 @@ export function SightingReportForm() {
 
               <EvidenceUploader
                 image={draft.evidence.image}
+                video={draft.evidence.video}
                 messages={messages}
                 onSelectImage={(image) =>
                   setDraft((prev) => ({
                     ...prev,
                     evidence: { ...prev.evidence, image },
+                  }))
+                }
+                onSelectVideo={(video) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    evidence: { ...prev.evidence, video },
                   }))
                 }
               />
@@ -276,7 +291,7 @@ export function SightingReportForm() {
           {submitError && (
             <div
               role="alert"
-              className="rounded-xl border border-[#ECCACA] bg-[#F9EAEA] p-3.5 text-[13px] font-medium text-[#8E2B2B]"
+              className="rounded-xl border border-[#ECCACA] bg-[#F9EAEA] p-3.5 text-[13px] font-medium text-[#8E2B2B] dark:border-danger/35 dark:bg-danger/15 dark:text-[#F49B9E]"
             >
               {submitError}
             </div>

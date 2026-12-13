@@ -11,6 +11,7 @@ interface ResponderAssignmentModalProps {
   incidentCode: string;
   incidentLocation: string;
   currentlyAssignedId?: string;
+  initialInstructions?: string;
   responders: readonly ResponderSummary[];
   isDemo: boolean;
   onClose: () => void;
@@ -25,6 +26,7 @@ export function ResponderAssignmentModal({
   incidentCode,
   incidentLocation,
   currentlyAssignedId,
+  initialInstructions,
   responders,
   isDemo,
   onClose,
@@ -36,7 +38,8 @@ export function ResponderAssignmentModal({
   >("AVAILABLE");
   const [selectedId, setSelectedId] = useState<string>("");
   const [instructions, setInstructions] = useState(
-    `Proceed to ${incidentLocation} buffer perimeter and report sector observation.`,
+    initialInstructions ??
+      `Proceed to ${incidentLocation} buffer perimeter and report sector observation.`,
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

@@ -10,9 +10,12 @@ interface SafetyAlertCardProps {
   localityLabel: string;
   publishedLabel: string;
   guidanceHeading: string;
+  sampleTagLabel?: string;
   actionLabel?: string;
   onViewDetails?: (alert: SafetyAlert) => void;
   expanded?: boolean;
+  onConfirmReceived?: (alertId: string) => void | Promise<void>;
+  confirming?: boolean;
 }
 
 export function SafetyAlertCard({
@@ -21,9 +24,12 @@ export function SafetyAlertCard({
   localityLabel,
   publishedLabel,
   guidanceHeading,
+  sampleTagLabel = "Sample alert",
   actionLabel,
   onViewDetails,
   expanded = false,
+  onConfirmReceived,
+  confirming = false,
 }: SafetyAlertCardProps) {
   const tone = ALERT_SEVERITY_CONFIG[alert.severity].tone;
 
@@ -55,7 +61,7 @@ export function SafetyAlertCard({
           </StatusBadge>
           {alert.isDemo && (
             <span className="text-[11px] font-medium text-text-muted">
-              Sample alert
+              {sampleTagLabel}
             </span>
           )}
         </div>
@@ -99,17 +105,38 @@ export function SafetyAlertCard({
         </div>
       )}
 
-      {onViewDetails && actionLabel && (
-        <div>
-          <button
-            type="button"
-            onClick={() => onViewDetails(alert)}
-            className="gs-btn-secondary rounded-xl px-3 py-1.5 text-[12px] font-medium"
-          >
-            {actionLabel}
-          </button>
+      {(onViewDetails && actionLabel) || onConfirmReceived ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {onViewDetails && actionLabel ? (
+            <button
+              type="button"
+              onClick={() => onViewDetails(alert)}
+              className="gs-btn-secondary rounded-xl px-3 py-1.5 text-[12px] font-medium"
+            >
+              {actionLabel}
+            </button>
+          ) : null}
+
+          {onConfirmReceived ? (
+            alert.acknowledgedByUser ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary-soft px-3 py-1.5 text-[12px] font-medium text-primary">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Receipt Confirmed</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={confirming}
+                onClick={() => void onConfirmReceived(alert.id)}
+                className="gs-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{confirming ? "Confirming..." : "Confirm Receipt"}</span>
+              </button>
+            )
+          ) : null}
         </div>
-      )}
+      ) : null}
     </SurfaceCard>
   );
 }

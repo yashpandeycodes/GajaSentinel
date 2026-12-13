@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Bell,
@@ -37,7 +37,7 @@ function formatLocalDateTime(iso: string): string {
 
 export function CitizenDashboard() {
   const { session } = useAuth();
-  const { reports, alerts, isDemoData } = useCitizen();
+  const { reports, alerts, isDemoData, confirmAlertReceived } = useCitizen();
   const { locale } = useLocale();
   const messages = getCitizenMessages(locale);
 
@@ -45,6 +45,17 @@ export function CitizenDashboard() {
     null,
   );
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedReport) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedReport(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedReport]);
 
   const userName =
     session?.user.fullName ?? messages.dashboard.greetingDefaultName;
@@ -121,7 +132,7 @@ export function CitizenDashboard() {
 
             <Link
               href="/citizen/report-sighting"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-surface px-5 py-2.5 text-[14px] font-semibold text-primary hover:bg-primary-soft transition-colors shrink-0 shadow-sm"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#FCFCFA] px-5 py-2.5 text-[14px] font-semibold text-[#1B4934] hover:bg-[#E2EDE4] transition-colors shrink-0 shadow-sm"
             >
               <span>{messages.dashboard.primaryCtaButton}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -320,6 +331,7 @@ export function CitizenDashboard() {
                 localityLabel={messages.alerts.localityLabel}
                 publishedLabel={messages.alerts.publishedLabel}
                 guidanceHeading={messages.alerts.guidanceHeading}
+                sampleTagLabel={messages.alerts.sampleAlertLabel}
                 expanded={isExpanded}
                 actionLabel={
                   isExpanded
@@ -331,6 +343,9 @@ export function CitizenDashboard() {
                     prev === clicked.id ? null : clicked.id,
                   )
                 }
+                onConfirmReceived={async (id) => {
+                  await confirmAlertReceived(id);
+                }}
               />
             );
           })}

@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Safety Alerts",
 };
 
+export const instant = false;
+
 export default function CitizenAlertsPage() {
   return <SafetyAlertsView />;
 }

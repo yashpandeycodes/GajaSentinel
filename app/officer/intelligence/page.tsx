@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Intelligence & AI Commander",
 };
 
+export const instant = false;
+
 export default function OfficerIntelligencePage() {
   return <OfficerCommanderView />;
 }

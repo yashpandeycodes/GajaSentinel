@@ -25,7 +25,7 @@ interface EvidenceAssessmentPanelProps {
   assessment: EvidenceAssessment;
   incidentVerificationStatus: OfficerVerificationStatus;
   isDemo: boolean;
-  onRequestDemoPreview: () => Promise<void>;
+  onRequestDemoPreview: () => Promise<{ ok: boolean; errorMessage?: string }>;
 }
 
 export function EvidenceAssessmentPanel({
@@ -35,12 +35,19 @@ export function EvidenceAssessmentPanel({
   onRequestDemoPreview,
 }: EvidenceAssessmentPanelProps) {
   const [requesting, setRequesting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const statusCfg = EVIDENCE_ASSESSMENT_STATUS_CONFIG[assessment.status];
 
   const handlePreview = async () => {
+    setActionError(null);
     setRequesting(true);
     try {
-      await onRequestDemoPreview();
+      const res = await onRequestDemoPreview();
+      if (!res.ok) {
+        setActionError(
+          res.errorMessage ?? "Unable to request AI evidence assessment.",
+        );
+      }
     } finally {
       setRequesting(false);
     }
@@ -70,7 +77,9 @@ export function EvidenceAssessmentPanel({
           <p className="text-[11px] font-medium text-text-muted">AI-inferred</p>
           <p className="mt-0.5 font-medium text-foreground">
             {assessment.status === "COMPLETED"
-              ? "Advisory cues available (demo)"
+              ? assessment.isDemo
+                ? "Advisory cues available (demo)"
+                : "Gemini advisory cues available"
               : statusCfg.label}
           </p>
         </div>
@@ -83,6 +92,12 @@ export function EvidenceAssessmentPanel({
           </div>
         </div>
       </div>
+
+      {actionError && (
+        <p role="alert" className="text-[12px] font-medium text-danger">
+          {actionError}
+        </p>
+      )}
 
       {/* State-specific Panels */}
       {(assessment.status === "NOT_REQUESTED" ||
@@ -116,18 +131,22 @@ export function EvidenceAssessmentPanel({
             </div>
           </div>
 
-          {isDemo && assessment.status === "NOT_REQUESTED" && (
+          {assessment.status === "NOT_REQUESTED" && (
             <button
               type="button"
               disabled={requesting}
               onClick={handlePreview}
-              className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-medium"
+              className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-medium disabled:opacity-60"
             >
               <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span>
                 {requesting
-                  ? "Generating preview..."
-                  : "Preview sample AI assessment (demo)"}
+                  ? isDemo
+                    ? "Generating preview..."
+                    : "Evaluating via AI Commander..."
+                  : isDemo
+                    ? "Preview sample AI assessment (demo)"
+                    : "Request Gemini Commander Evaluation"}
               </span>
             </button>
           )}
@@ -148,19 +167,21 @@ export function EvidenceAssessmentPanel({
               </p>
             </div>
           </div>
-          {isDemo && (
-            <button
-              type="button"
-              disabled={requesting}
-              onClick={handlePreview}
-              className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>
-                {requesting ? "Retrying..." : "Simulate retry preview (demo)"}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={requesting}
+            onClick={handlePreview}
+            className="gs-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <span>
+              {requesting
+                ? "Retrying..."
+                : isDemo
+                  ? "Simulate retry preview (demo)"
+                  : "Retry Gemini Commander Evaluation"}
+            </span>
+          </button>
         </div>
       )}
 

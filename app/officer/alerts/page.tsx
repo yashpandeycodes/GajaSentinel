@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Village Alerts",
 };
 
+export const instant = false;
+
 export default function OfficerAlertsPage() {
   return <OfficerAlertsView />;
 }

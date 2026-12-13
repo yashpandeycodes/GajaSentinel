@@ -328,17 +328,30 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
           ok: false as const,
           error: {
             code: "UNAUTHENTICATED" as const,
-            message: "Sign in as a Forest Officer to preview assessment.",
+            message: "Sign in as a Forest Officer to request assessment.",
           },
         };
       }
       const adapter = getOperationsAdapter(session);
-      return mutateAndSync(() =>
-        adapter.requestDemoAssessmentPreview({
-          incidentId,
-          actor: session.user,
-        }),
-      );
+      if (session.isDemo) {
+        return mutateAndSync(() =>
+          adapter.requestDemoAssessmentPreview({
+            incidentId,
+            actor: session.user,
+          }),
+        );
+      }
+
+      const result = await adapter.requestDemoAssessmentPreview({
+        incidentId,
+        actor: session.user,
+      });
+      if (result.ok) {
+        setIncidents((prev) =>
+          prev.map((inc) => (inc.id === result.data.id ? result.data : inc)),
+        );
+      }
+      return result;
     },
     [mutateAndSync, session],
   );

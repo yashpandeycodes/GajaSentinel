@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -29,6 +29,7 @@ import {
 } from "@/data/mock/officer-dashboard";
 import { useAuth } from "@/hooks/use-auth";
 import { useOperations } from "@/hooks/use-operations";
+import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import { useRealtime } from "@/providers/realtime-provider";
 import { downloadIncidentBriefFile } from "@/lib/operations/export-brief";
 import {
@@ -41,9 +42,29 @@ import type {
   IncidentSummary,
   IntelligenceAdvisory,
   KpiMetric,
+  MapGeofenceOverlay,
+  MapObstructionOverlay,
   MapResponderMarker,
   MapZonePlaceholder,
 } from "@/types";
+
+function parseWgs84Pair(label?: string): { latitude: number; longitude: number } | null {
+  const nums = label?.match(/-?\d+(?:\.\d+)?/g);
+  if (!nums || nums.length < 2) return null;
+  const latitude = Number(nums[0]);
+  const longitude = Number(nums[1]);
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return null;
+  }
+  return { latitude, longitude };
+}
 
 function projectCoordsToGrid(label?: string, index = 0) {
   const nums = label?.match(/-?\d+(?:\.\d+)?/g);
@@ -123,6 +144,54 @@ export function OfficerDashboardView() {
   } = useOperations();
 
   const [logModalOpen, setLogModalOpen] = useState(false);
+  const [postgisGeofences, setPostgisGeofences] = useState<readonly MapGeofenceOverlay[]>([]);
+
+  useEffect(() => {
+    if (isDemoData) return;
+    let active = true;
+    void fetch(API_ENDPOINTS.geo.snapshot, {
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          payload: {
+            geofences?: Array<{
+              id: string;
+              name: string;
+              center?: { latitude?: number; longitude?: number };
+              centerLatitude?: number;
+              centerLongitude?: number;
+              radiusMeters?: number;
+            }>;
+          } | null,
+        ) => {
+          if (!active || !payload?.geofences) return;
+          const mapped: MapGeofenceOverlay[] = [];
+          for (const g of payload.geofences) {
+            const lat = g.center?.latitude ?? g.centerLatitude;
+            const lng = g.center?.longitude ?? g.centerLongitude;
+            if (typeof lat === "number" && typeof lng === "number") {
+              mapped.push({
+                id: g.id,
+                lat,
+                lng,
+                name: g.name,
+                radiusMeters: g.radiusMeters,
+              });
+            }
+          }
+          setPostgisGeofences(mapped);
+        },
+      )
+      .catch(() => {
+        // PostGIS geofences optional on overview fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [isDemoData]);
 
   const kpiMetrics: readonly KpiMetric[] = useMemo(() => {
     const activeIncidents = incidents.filter(
@@ -296,39 +365,60 @@ export function OfficerDashboardView() {
     return incidents
       .filter((i) => i.operationalStatus !== "RESOLVED")
       .slice(0, 8)
-      .map((inc, idx) => ({
-        id: inc.id,
-        code: inc.code,
-        name: inc.generalLocation,
-        riskLevel:
-          inc.priority === "CRITICAL"
-            ? "critical"
-            : inc.priority === "HIGH"
-              ? "elevated"
-              : "monitored",
-        gridPosition: projectCoordsToGrid(inc.coordinatesLabel, idx),
-        activeUnits: inc.assignedResponderId ? 1 : 0,
-        recentSightings: inc.associatedReportIds.length || 1,
-        settlementsNearby: inc.settlementExposures.length,
-      }));
+      .map((inc, idx) => {
+        const coords = parseWgs84Pair(inc.coordinatesLabel);
+        return {
+          id: inc.id,
+          code: inc.code,
+          name: inc.generalLocation,
+          riskLevel:
+            inc.priority === "CRITICAL"
+              ? "critical"
+              : inc.priority === "HIGH"
+                ? "elevated"
+                : "monitored",
+          ...(coords ? coords : {}),
+          gridPosition: projectCoordsToGrid(inc.coordinatesLabel, idx),
+          activeUnits: inc.assignedResponderId ? 1 : 0,
+          recentSightings: inc.associatedReportIds.length || 1,
+          settlementsNearby: inc.settlementExposures.length,
+        };
+      });
   }, [incidents, isDemoData]);
 
   const mapResponders: readonly MapResponderMarker[] = useMemo(() => {
     if (isDemoData) return SAMPLE_MAP_RESPONDERS;
     return responders.slice(0, 6).map((resp, idx) => {
       const liveLoc = realtime.responderLocations[resp.id];
-      const gridPosition = liveLoc
-        ? projectCoordsToGrid(`${liveLoc.latitude}, ${liveLoc.longitude}`, idx)
+      const fallbackCoords = parseWgs84Pair(resp.lastKnownSectorLabel);
+      const exactCoords = liveLoc
+        ? { latitude: liveLoc.latitude, longitude: liveLoc.longitude }
+        : fallbackCoords;
+      const gridPosition = exactCoords
+        ? projectCoordsToGrid(`${exactCoords.latitude}, ${exactCoords.longitude}`, idx)
         : projectCoordsToGrid(resp.lastKnownSectorLabel, idx + 2);
       return {
         id: resp.id,
         callsign: resp.unitCode,
         sector: resp.operationalArea,
         status: resp.availability === "AVAILABLE" ? "available" : "en-route",
+        ...(exactCoords ? exactCoords : {}),
         gridPosition,
       };
     });
   }, [isDemoData, realtime.responderLocations, responders]);
+
+  const mapObstructions: readonly MapObstructionOverlay[] = useMemo(
+    () =>
+      realtime.routeObstructions.map((ob) => ({
+        id: ob.eventId,
+        lat: ob.latitude,
+        lng: ob.longitude,
+        severity: ob.severity,
+        description: ob.description,
+      })),
+    [realtime.routeObstructions],
+  );
 
   const corridorAdvisories: readonly IntelligenceAdvisory[] = useMemo(() => {
     if (isDemoData) return SAMPLE_CORRIDOR_ADVISORIES;
@@ -447,6 +537,14 @@ export function OfficerDashboardView() {
         <GeospatialMapPlaceholder
           zones={mapZones}
           responders={mapResponders}
+          geofences={postgisGeofences}
+          obstructions={mapObstructions}
+          liveMapHref="/officer/map"
+          resolveIncidentHref={(zoneId) =>
+            !isDemoData && incidents.some((inc) => inc.id === zoneId)
+              ? `/officer/incidents/${zoneId}`
+              : null
+          }
           subtitle={
             isDemoData
               ? "Schematic cartographic preview · Demo data"
@@ -457,11 +555,14 @@ export function OfficerDashboardView() {
       </div>
 
       {/* Supporting Operational Panels: Queue & Incidents Requiring Attention */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
-        <RecentIncidentsPanel
-          incidents={prioritizedIncidents}
-          loading={loading}
-        />
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] items-start">
+        <div className="space-y-4">
+          <RecentIncidentsPanel
+            incidents={prioritizedIncidents}
+            loading={loading}
+          />
+          <CorridorAdvisoryStrip advisories={corridorAdvisories} />
+        </div>
 
         <div className="space-y-4">
           <SurfaceCard elevation="raised" padding="md" className="space-y-3">
@@ -549,8 +650,6 @@ export function OfficerDashboardView() {
               ))}
             </ul>
           </SurfaceCard>
-
-          <CorridorAdvisoryStrip advisories={corridorAdvisories} />
         </div>
       </div>
 

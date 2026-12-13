@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Report Elephant Sighting",
 };
 
+export const instant = false;
+
 export default function CitizenReportSightingPage() {
   return <SightingReportForm />;
 }

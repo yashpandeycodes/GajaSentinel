@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Administration Overview",
 };
 
+export const instant = false;
+
 export default function AdminDashboardPage() {
   return <AdminDashboardView />;
 }

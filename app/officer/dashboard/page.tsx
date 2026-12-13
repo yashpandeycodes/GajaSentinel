@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Officer Operations Overview",
 };
 
+export const instant = false;
+
 export default function OfficerDashboardPage() {
   return <OfficerDashboardView />;
 }

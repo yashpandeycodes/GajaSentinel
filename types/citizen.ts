@@ -37,12 +37,15 @@ export interface CapturedGpsCoordinates {
   longitude: number;
   accuracyMeters?: number;
   capturedAtIso: string;
-  source: "BROWSER_GEOLOCATION";
+  source: "BROWSER_GEOLOCATION" | "MANUAL_PIN";
 }
 
 export interface SightingLocation {
   localityName: string;
   districtOrBlock?: string;
+  forestDivision?: string;
+  matchedGeofence?: string;
+  reverseLookupSource?: string;
   gps?: CapturedGpsCoordinates;
   observationDiffersFromCurrentGps: boolean;
 }
@@ -62,8 +65,17 @@ export interface SightingVoiceEvidence {
   mimeType: string;
 }
 
+export interface SightingVideoEvidence {
+  file: File;
+  previewUrl: string;
+  fileName: string;
+  fileSizeBytes: number;
+  mimeType: string;
+}
+
 export interface SightingEvidence {
   image?: SightingImageEvidence;
+  video?: SightingVideoEvidence;
   audio?: SightingVoiceEvidence;
 }
 
@@ -89,6 +101,7 @@ export interface SightingReport {
   movementDirection: MovementDirection;
   description?: string;
   hasPhotoEvidence: boolean;
+  hasVideoEvidence?: boolean;
   hasVoiceEvidence: boolean;
   voiceDurationSeconds?: number;
   submissionStatus: "SUBMITTED" | "DEMO_SUBMITTED";
@@ -111,6 +124,8 @@ export interface SafetyAlert {
   guidanceSteps: readonly string[];
   isActive: boolean;
   isDemo: boolean;
+  acknowledgedByUser?: boolean;
+  acknowledgedAtIso?: string;
 }
 
 export interface SubmissionResult {

@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Live Operations Map",
 };
 
+export const instant = false;
+
 export default function OfficerMapPage() {
   return <OfficerLiveMapView />;
 }

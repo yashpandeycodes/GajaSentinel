@@ -36,25 +36,22 @@ function applyThemeClass(mode: ThemeMode) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>(() => {
-    if (typeof window === "undefined") return "light";
+  const [theme, setThemeState] = useState<ThemeMode>("light");
+
+  useEffect(() => {
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === "dark" || saved === "light") {
-        return saved;
-      }
-      if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "dark";
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setThemeState(saved);
+        applyThemeClass(saved);
+        return;
       }
     } catch {
       // ignore storage errors
     }
-    return "light";
-  });
-
-  useEffect(() => {
-    applyThemeClass(theme);
-  }, [theme]);
+    applyThemeClass("light");
+  }, []);
 
   const setTheme = useCallback((mode: ThemeMode) => {
     setThemeState(mode);

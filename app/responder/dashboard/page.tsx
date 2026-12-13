@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: "Responder Overview",
 };
 
+export const instant = false;
+
 export default function ResponderDashboardPage() {
   return <ResponderDashboardView />;
 }

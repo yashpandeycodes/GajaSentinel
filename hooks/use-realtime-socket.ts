@@ -405,7 +405,7 @@ export function useRealtimeSocketClient({
           ok: false,
           errorCode: "OFFLINE",
           message:
-            "Real-time server is disconnected. Ensure Member 3 realtime server is running on port 4000.",
+            "Real-time server is disconnected. Verify NEXT_PUBLIC_REALTIME_URL and the Member 3 Socket.IO service status.",
         });
       }
 

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "node scripts/dev-all.mjs",
     "dev:web": "next dev",
-    "build": "next build",
+    "postinstall": "prisma generate",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
@@ -24,6 +25,7 @@
     "dotenv": "^18.0.10",
     "ioredis": "^6.1.1",
     "jose": "^6.3.1",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.8.0",
     "next": "16.5.1",
     "pg": "^8.23.1",
@@ -35,6 +37,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",

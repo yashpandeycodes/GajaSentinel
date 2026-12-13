@@ -31,6 +31,9 @@ export interface CitizenContextValue {
   submitSighting: (
     draft: SightingDraft,
   ) => Promise<CitizenServiceResult<SubmissionResult>>;
+  confirmAlertReceived: (
+    alertId: string,
+  ) => Promise<CitizenServiceResult<{ alertId: string; acknowledgedAtIso: string }>>;
 }
 
 export const CitizenContext = createContext<CitizenContextValue | null>(null);
@@ -144,6 +147,51 @@ export function CitizenProvider({ children }: { children: ReactNode }) {
     [session],
   );
 
+  const confirmAlertReceived = useCallback(
+    async (
+      alertId: string,
+    ): Promise<CitizenServiceResult<{ alertId: string; acknowledgedAtIso: string }>> => {
+      if (!session) {
+        return {
+          ok: false,
+          error: {
+            code: "UNAUTHENTICATED",
+            message: "Sign in to confirm alert receipt.",
+          },
+        };
+      }
+
+      const adapter = getCitizenReportingAdapter(session);
+      if (adapter.confirmAlertReceived) {
+        const res = await adapter.confirmAlertReceived(alertId);
+        if (!res.ok) return res;
+        setAlerts((prev) =>
+          prev.map((a) =>
+            a.id === alertId
+              ? {
+                  ...a,
+                  acknowledgedByUser: true,
+                  acknowledgedAtIso: res.data.acknowledgedAtIso,
+                }
+              : a,
+          ),
+        );
+        return res;
+      }
+
+      const nowIso = new Date().toISOString();
+      setAlerts((prev) =>
+        prev.map((a) =>
+          a.id === alertId
+            ? { ...a, acknowledgedByUser: true, acknowledgedAtIso: nowIso }
+            : a,
+        ),
+      );
+      return { ok: true, data: { alertId, acknowledgedAtIso: nowIso } };
+    },
+    [session],
+  );
+
   const loading =
     manualLoading ||
     (isCitizenAuthenticated && currentUserId !== null && loadedUserId !== currentUserId);
@@ -157,6 +205,7 @@ export function CitizenProvider({ children }: { children: ReactNode }) {
       isDemoData: Boolean(session?.isDemo),
       refreshData,
       submitSighting,
+      confirmAlertReceived,
     }),
     [
       isCitizenAuthenticated,
@@ -167,6 +216,7 @@ export function CitizenProvider({ children }: { children: ReactNode }) {
       session?.isDemo,
       refreshData,
       submitSighting,
+      confirmAlertReceived,
     ],
   );
 

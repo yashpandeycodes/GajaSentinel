@@ -45,7 +45,7 @@ function SidebarNavItem({
   }`;
 
   const stateClasses = isActive
-    ? "bg-primary-soft text-primary shadow-[inset_2px_2px_6px_rgba(36,92,67,0.12),inset_-2px_-2px_6px_rgba(255,255,255,0.75)] border border-[#CADCCA]"
+    ? "bg-primary-soft text-primary dark:text-[#58C491] shadow-[inset_2px_2px_6px_rgba(36,92,67,0.12),inset_-2px_-2px_6px_rgba(255,255,255,0.75)] dark:shadow-[inset_2px_2px_5px_#121417,inset_-2px_-2px_4px_#2a2f36] border border-[#CADCCA] dark:border-primary/35"
     : isAvailable
       ? "text-text-secondary hover:bg-surface-secondary hover:text-foreground border border-transparent"
       : "text-text-muted hover:bg-surface-secondary/70 hover:text-text-secondary border border-transparent cursor-not-allowed";
@@ -227,7 +227,7 @@ function SidebarContent({
               : undefined
           }
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft border border-[#CADCCA] text-[12px] font-semibold text-primary">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft border border-[#CADCCA] dark:border-primary/35 text-[12px] font-semibold text-primary dark:text-[#58C491]">
             {userSummary.initials}
           </div>
           {!isCompact && (
@@ -259,11 +259,11 @@ export function Sidebar({
     <>
       {/* Desktop & Tablet persistent collapsible sidebar */}
       <aside
-        className={`hidden md:block shrink-0 transition-[width] duration-200 ease-out ${
+        className={`hidden md:block h-full shrink-0 transition-[width] duration-200 ease-out ${
           collapsed ? "w-[68px]" : "w-[232px]"
         }`}
       >
-        <div className="sticky top-0 h-screen">
+        <div className="h-full">
           <SidebarContent
             navigation={navigation}
             userSummary={userSummary}

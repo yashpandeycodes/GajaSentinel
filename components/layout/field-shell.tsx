@@ -16,6 +16,7 @@ import { getCitizenMessages } from "@/lib/i18n/citizen-messages";
 import type { UserRole } from "@/types";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { AccountMenu } from "./account-menu";
+import { NotificationMenu } from "./notification-menu";
 
 interface FieldShellProps {
   role: Extract<UserRole, "CITIZEN" | "RESPONDER">;
@@ -89,7 +90,7 @@ export function FieldShell({ role, children }: FieldShellProps) {
                     aria-current={isActive ? "page" : undefined}
                     className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-[13px] font-medium transition-colors ${
                       isActive
-                        ? "bg-primary-soft text-primary border border-[#CADCCA]"
+                        ? "bg-primary-soft text-primary dark:text-[#58C491] border border-[#CADCCA] dark:border-primary/35"
                         : "text-text-secondary hover:bg-surface-secondary hover:text-foreground border border-transparent"
                     }`}
                   >
@@ -137,6 +138,7 @@ export function FieldShell({ role, children }: FieldShellProps) {
               </div>
             )}
 
+            <NotificationMenu workspaceRole={role} />
             <ThemeToggle className="!h-9 !w-9" />
             <AccountMenu workspaceRole={role} />
           </div>
@@ -156,7 +158,9 @@ export function FieldShell({ role, children }: FieldShellProps) {
                 <span>{citizenMessages.localeNotice}</span>
               </div>
             )}
-            {children}
+            <div key={pathname} className="gs-animate-fade-up">
+              {children}
+            </div>
           </RoleRouteGuard>
         </div>
       </main>

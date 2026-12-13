@@ -7,6 +7,12 @@ export const CITIZEN_UPLOAD_CONFIG = {
     "image/png",
     "image/webp",
   ] as readonly string[],
+  maxVideoSizeBytes: 25 * 1024 * 1024, // 25 MB short clip cap
+  allowedVideoMimeTypes: [
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+  ] as readonly string[],
   maxVoiceDurationSeconds: 120,
 } as const;
 
@@ -24,6 +30,19 @@ export function validateImageFile(file: File): string | null {
       CITIZEN_UPLOAD_CONFIG.maxImageSizeBytes / (1024 * 1024),
     );
     return `Photograph exceeds ${maxMb} MB limit. Choose a smaller image.`;
+  }
+  return null;
+}
+
+export function validateVideoFile(file: File): string | null {
+  if (!CITIZEN_UPLOAD_CONFIG.allowedVideoMimeTypes.includes(file.type)) {
+    return "Unsupported video type. Upload an MP4, WebM, or MOV clip.";
+  }
+  if (file.size > CITIZEN_UPLOAD_CONFIG.maxVideoSizeBytes) {
+    const maxMb = Math.round(
+      CITIZEN_UPLOAD_CONFIG.maxVideoSizeBytes / (1024 * 1024),
+    );
+    return `Video exceeds ${maxMb} MB limit. Choose a shorter clip.`;
   }
   return null;
 }
