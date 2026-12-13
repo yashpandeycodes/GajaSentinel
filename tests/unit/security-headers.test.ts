@@ -35,4 +35,20 @@ describe("HTTP security headers (Issue #2: X-Frame-Options & Issue #5: Content-S
     expect(cspHeader!.value).toContain("media-src 'self' blob: data:");
     expect(cspHeader!.value).toContain("connect-src 'self' https: wss:");
   });
+
+  it("configures X-Content-Type-Options, Permissions-Policy (preserving self sensor access), and Referrer-Policy", async () => {
+    const rules = await nextConfig.headers!();
+    const globalRule = rules.find((rule) => rule.source === "/:path*");
+    expect(globalRule).toBeDefined();
+
+    const byKey = new Map(
+      globalRule!.headers.map((h) => [h.key.toLowerCase(), h.value]),
+    );
+
+    expect(byKey.get("x-content-type-options")).toBe("nosniff");
+    expect(byKey.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(byKey.get("permissions-policy")).toBe(
+      "geolocation=(self), microphone=(self), camera=(self)",
+    );
+  });
 });
