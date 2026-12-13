@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
-import { Pool } from "pg";
+import type { Pool } from "pg";
+import { getSharedPgPool } from "@/lib/pg-shared-pool";
 
 const globalForOpsPg = globalThis as unknown as {
-  opsPgPool?: Pool;
   opsSchemaReady?: Promise<void>;
   memMedia?: Map<string, StoredMediaRecord>;
   memMetadata?: Map<string, Record<string, unknown>>;
@@ -56,17 +56,7 @@ export interface AlertAckRecord {
 }
 
 function getPoolOrNull(): Pool | null {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) return null;
-  if (globalForOpsPg.opsPgPool) return globalForOpsPg.opsPgPool;
-  const pool = new Pool({
-    connectionString,
-    max: 5,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-  globalForOpsPg.opsPgPool = pool;
-  return pool;
+  return getSharedPgPool();
 }
 
 function getMemoryFallbackMaps() {

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { Pool } from "pg";
+import type { Pool } from "pg";
+import { getSharedPgPool } from "@/lib/pg-shared-pool";
 
 export interface OperationalSettingsDto {
   defaultVillageBufferMeters: number;
@@ -60,26 +61,10 @@ export interface AdminVillageRecord {
   createdAt: string;
 }
 
-const globalForAdminPg = globalThis as unknown as {
-  adminPgPool?: Pool;
-};
-
 function getPool(): Pool {
-  if (globalForAdminPg.adminPgPool) {
-    return globalForAdminPg.adminPgPool;
-  }
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
+  const pool = getSharedPgPool();
+  if (!pool) {
     throw new Error("DATABASE_URL is not configured");
-  }
-  const pool = new Pool({
-    connectionString,
-    max: 3,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-  if (process.env.NODE_ENV !== "production") {
-    globalForAdminPg.adminPgPool = pool;
   }
   return pool;
 }

@@ -212,7 +212,7 @@ export function GeospatialMapPlaceholder({
       />
 
       {/* Interactive Leaflet Map Canvas */}
-      <div className="relative">
+      <div className="relative isolate">
         <OdishaLeafletMap
           heightClass="h-[340px]"
           center={[20.84, 85.11]}

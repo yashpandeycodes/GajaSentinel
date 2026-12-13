@@ -1,25 +1,7 @@
-import { Pool } from "pg";
+import { getSharedPgPool } from "@/lib/pg-shared-pool";
 
-const globalForGeoBridge = globalThis as unknown as {
-  geoBridgePool?: Pool;
-};
-
-function getGeoPool(): Pool | null {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) return null;
-  if (globalForGeoBridge.geoBridgePool) {
-    return globalForGeoBridge.geoBridgePool;
-  }
-  const pool = new Pool({
-    connectionString,
-    max: 3,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-  if (process.env.NODE_ENV !== "production") {
-    globalForGeoBridge.geoBridgePool = pool;
-  }
-  return pool;
+function getGeoPool() {
+  return getSharedPgPool();
 }
 
 export interface SpatialReverseLookupResult {

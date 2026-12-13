@@ -1,24 +1,10 @@
 import { NextResponse } from "next/server";
-import { Pool } from "pg";
 import { requireAuth } from "@/lib/authorization";
+import { getSharedPgPool } from "@/lib/pg-shared-pool";
 import { prisma } from "@/lib/prisma";
 
-const globalForAnalyticsPg = globalThis as unknown as {
-  analyticsPgPool?: Pool;
-};
-
-function getAnalyticsPool(): Pool | null {
-  const cs = process.env.DATABASE_URL?.trim();
-  if (!cs) return null;
-  if (globalForAnalyticsPg.analyticsPgPool) return globalForAnalyticsPg.analyticsPgPool;
-  const pool = new Pool({
-    connectionString: cs,
-    max: 3,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-  globalForAnalyticsPg.analyticsPgPool = pool;
-  return pool;
+function getAnalyticsPool() {
+  return getSharedPgPool();
 }
 
 function getSeasonLabel(date: Date): "Summer (Mar-May)" | "Monsoon (Jun-Sep)" | "Post-Monsoon / Crop (Oct-Nov)" | "Winter (Dec-Feb)" {
