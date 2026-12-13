@@ -225,6 +225,15 @@ export function useRealtimeSocketClient({
           }
           break;
         }
+        case "incident:cluster:updated": {
+          if (
+            session.user.role === "OFFICER" ||
+            session.user.role === "ADMIN"
+          ) {
+            scheduleOperationsRefresh();
+          }
+          break;
+        }
         case "sighting:created":
         case "incident:created":
         case "incident:updated": {
@@ -355,6 +364,7 @@ export function useRealtimeSocketClient({
           "incident:created",
           "incident:verified",
           "incident:updated",
+          "incident:cluster:updated",
           "responder:location:broadcast",
           "responder:status:changed",
           "assignment:created",

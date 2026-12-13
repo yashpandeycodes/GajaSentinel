@@ -193,6 +193,7 @@ export function ResponderAssignmentPanel({
 
       <ResponderAssignmentModal
         open={assignModalOpen}
+        incidentId={incident.id}
         incidentCode={incident.code}
         incidentLocation={incident.generalLocation}
         currentlyAssignedId={incident.assignedResponderId}
