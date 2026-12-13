@@ -108,8 +108,8 @@ export class ControlledToolExecutorService {
       return errRes;
     }
 
-    const maxToolRounds = request.maxToolRounds ?? 5;
-    const maxToolCalls = request.maxToolCalls ?? 12;
+    const maxToolRounds = request.maxToolRounds ?? 8;
+    const maxToolCalls = request.maxToolCalls ?? 20;
     const outputZod = (request.responseSchema ??
       ControlledTaskOutputSchema) as z.ZodType<T>;
     const jsonSchema = z.toJSONSchema(outputZod) as Record<string, unknown>;

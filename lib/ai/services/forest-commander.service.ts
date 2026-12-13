@@ -249,8 +249,8 @@ export class ForestCommanderService {
         systemInstruction: FOREST_COMMANDER_SYSTEM_INSTRUCTION,
         caller: { ...caller, divisionId: input.divisionId, requestId },
         responseSchema: ForestCommanderModelOutputSchema,
-        maxToolRounds: 5,
-        maxToolCalls: 12,
+        maxToolRounds: 10,
+        maxToolCalls: 20,
       });
 
     if (!execRes.success || !execRes.data) {
