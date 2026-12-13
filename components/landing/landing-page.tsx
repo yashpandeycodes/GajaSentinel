@@ -242,10 +242,33 @@ function Reveal({
 
 export function LandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showNavbar, setShowNavbar] = useState(false);
+  const videoHeroRef = useRef<HTMLElement | null>(null);
   const [activeScenarioId, setActiveScenarioId] = useState<
     (typeof HERO_SCENARIOS)[number]["id"]
   >("similipal");
   const [isPreviewPaused, setIsPreviewPaused] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const heroBottom = videoHeroRef.current?.getBoundingClientRect().bottom;
+      const shouldShow =
+        heroBottom !== undefined
+          ? heroBottom <= 140
+          : window.scrollY > window.innerHeight * 0.72;
+      setShowNavbar((prev) => (prev === shouldShow ? prev : shouldShow));
+      if (!shouldShow) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, []);
 
   useEffect(() => {
     if (isPreviewPaused) return;
@@ -263,8 +286,14 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 backdrop-blur-md">
+      {/* Top Navigation (appears on scroll below opening video) */}
+      <header
+        className={`fixed inset-x-0 top-0 z-30 border-b border-border/70 bg-background/90 backdrop-blur-md transition-all duration-300 ease-out ${
+          showNavbar
+            ? "translate-y-0 opacity-100 visible"
+            : "-translate-y-full opacity-0 pointer-events-none invisible"
+        }`}
+      >
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-3 group">
             <BrandMark
@@ -398,8 +427,9 @@ export function LandingPage() {
       <main className="flex-1">
         {/* Opening Forest Corridor Video Stage */}
         <section
+          ref={videoHeroRef}
           aria-label="GajaSentinel introduction"
-          className="relative overflow-hidden border-b border-border/60 bg-[#0B150F] min-h-[calc(100svh-68px)] flex items-center justify-center"
+          className="relative overflow-hidden border-b border-border/60 bg-[#0B150F] min-h-[100svh] flex items-center justify-center"
         >
           {/* Full-bleed background forest corridor video */}
           <video
@@ -410,7 +440,7 @@ export function LandingPage() {
             preload="auto"
             poster="/images/odisha-corridor-hero.jpg"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_58%] opacity-85"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_46%] opacity-85"
           >
             <source
               src="/videos/odisha-corridor-opening.mp4"
@@ -482,7 +512,7 @@ export function LandingPage() {
         {/* Hero Section */}
         <section
           id="overview"
-          className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 lg:pt-14 lg:pb-16"
+          className="mx-auto max-w-6xl scroll-mt-16 px-4 pt-16 pb-14 sm:px-6 lg:pt-20 lg:pb-16"
         >
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
             {/* Hero Copy */}
