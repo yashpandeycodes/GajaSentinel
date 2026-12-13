@@ -1,4 +1,3 @@
-
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/authorization";
@@ -13,6 +12,20 @@ export async function GET() {
     if (!auth.authorized) {
       return auth.response;
     }
+
+    const incidentsByStatusQuery = prisma.incident.groupBy({
+      by: ["status"],
+      _count: {
+        _all: true,
+      },
+    });
+
+    const incidentsByRiskQuery = prisma.incident.groupBy({
+      by: ["riskLevel"],
+      _count: {
+        _all: true,
+      },
+    });
 
     const [
       totalIncidents,
